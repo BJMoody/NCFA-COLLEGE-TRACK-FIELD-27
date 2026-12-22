@@ -1,0 +1,756 @@
+import * as THREE from 'three';
+import { VenueId, VENUES } from '../game/data';
+import { BACK_Z, CURVE1_CX, CURVE2_CX, CURVE_CZ, CURVE_R } from './Track';
+
+export interface SeatTransform {
+  x: number;
+  y: number;
+  z: number;
+  rotY: number;
+}
+
+export class Stadium {
+  readonly group = new THREE.Group();
+  readonly mainSeats: SeatTransform[] = [];
+  readonly backSeats: SeatTransform[] = [];
+  readonly floodBanks: THREE.Mesh[] = [];
+  readonly floodHalos: THREE.Sprite[] = [];
+  private readonly floodBeams: THREE.Mesh[] = [];
+  private readonly nightAccents: THREE.Mesh[] = [];
+  private readonly nightPointLights: THREE.PointLight[] = [];
+
+  private readonly venueGroups = new Map<VenueId, THREE.Group>();
+  private readonly wallMat: THREE.MeshStandardMaterial;
+  private readonly fasciaMat: THREE.MeshStandardMaterial;
+  private readonly seatInst: THREE.InstancedMesh;
+  private readonly seatBaseTransforms: { count: number; offsets: number[] };
+
+  private readonly ribbonCanvas: HTMLCanvasElement;
+  private readonly ribbonCtx: CanvasRenderingContext2D;
+  private readonly ribbonTex: THREE.CanvasTexture;
+
+  private readonly videoCanvas: HTMLCanvasElement;
+  private readonly videoCtx: CanvasRenderingContext2D;
+  private readonly videoTex: THREE.CanvasTexture;
+
+  private readonly clockCanvas: HTMLCanvasElement;
+  private readonly clockCtx: CanvasRenderingContext2D;
+  private readonly clockTex: THREE.CanvasTexture;
+
+  private readonly flashSprites: THREE.Sprite[] = [];
+  private currentVenue: VenueId = 'hayward';
+
+  constructor() {
+    this.group.name = 'ncfa-stadium';
+
+    this.wallMat = new THREE.MeshStandardMaterial({ color: 0x767a7e, roughness: 0.92 });
+    this.fasciaMat = new THREE.MeshStandardMaterial({ color: 0x0b5d3b, roughness: 0.7 });
+    const timberMat = new THREE.MeshStandardMaterial({ color: 0xb07a45, roughness: 0.55 });
+    const brickMat = new THREE.MeshStandardMaterial({ color: 0x7e2f24, roughness: 0.9 });
+    const limestoneMat = new THREE.MeshStandardMaterial({ color: 0xd9cfb8, roughness: 0.85 });
+    const crimsonMat = new THREE.MeshStandardMaterial({ color: 0x9b1322, roughness: 0.62 });
+    const orangeMat = new THREE.MeshStandardMaterial({ color: 0xc2561a, roughness: 0.58 });
+    const roofMat = new THREE.MeshPhysicalMaterial({
+      color: 0xf2f0ea,
+      roughness: 0.55,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+    });
+    const darkRoofMat = new THREE.MeshStandardMaterial({
+      color: 0x1b2029,
+      roughness: 0.45,
+      metalness: 0.4,
+      side: THREE.DoubleSide,
+    });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x1e3346,
+      metalness: 0.2,
+      roughness: 0.1,
+      transparent: true,
+      opacity: 0.78,
+    });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x2e333a, metalness: 0.78, roughness: 0.35 });
+    const whiteSteelMat = new THREE.MeshStandardMaterial({ color: 0xe8ecf2, metalness: 0.5, roughness: 0.35 });
+    const bermMat = new THREE.MeshStandardMaterial({ color: 0x3a6f35, roughness: 0.98, side: THREE.DoubleSide });
+
+    // Shared Main Grandstand Base (+Z side, x: -15..125, 28 rows starting z=13, y=0.8)
+    const rows = 28;
+    const rowDepth = 0.85;
+    const rowRise = 0.42;
+    const standStartX = -15;
+    const standLen = 140;
+    const startZ = 13;
+    const startY = 0.8;
+
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0);
+    shape.lineTo(0, startY);
+    for (let r = 0; r < rows; r++) {
+      shape.lineTo(r * rowDepth, startY + (r + 1) * rowRise);
+      shape.lineTo((r + 1) * rowDepth, startY + (r + 1) * rowRise);
+    }
+    shape.lineTo(rows * rowDepth, 0);
+    shape.closePath();
+
+    const standGeo = new THREE.ExtrudeGeometry(shape, { depth: standLen, bevelEnabled: false });
+    standGeo.rotateY(-Math.PI / 2);
+    const standMesh = new THREE.Mesh(standGeo, this.wallMat);
+    standMesh.position.set(standStartX + standLen, 0, startZ);
+    standMesh.receiveShadow = true;
+    standMesh.castShadow = true;
+    this.group.add(standMesh);
+
+    // Front wall fascia below row 1 + Animated LED Trackside Ribbon Board
+    const fascia = new THREE.Mesh(new THREE.BoxGeometry(standLen, 1.25, 0.35), this.fasciaMat);
+    fascia.position.set(standStartX + standLen / 2, 0.62, startZ - 0.12);
+    fascia.receiveShadow = true;
+    this.group.add(fascia);
+
+    this.ribbonCanvas = document.createElement('canvas');
+    this.ribbonCanvas.width = 1024;
+    this.ribbonCanvas.height = 96;
+    this.ribbonCtx = this.ribbonCanvas.getContext('2d')!;
+    this.ribbonTex = new THREE.CanvasTexture(this.ribbonCanvas);
+    this.ribbonTex.colorSpace = THREE.SRGBColorSpace;
+    this.ribbonTex.wrapS = THREE.RepeatWrapping;
+    this.ribbonTex.wrapT = THREE.ClampToEdgeWrapping;
+    this.ribbonTex.repeat.set(4, 1);
+
+    const ribbon = new THREE.Mesh(
+      new THREE.PlaneGeometry(standLen - 2, 0.78),
+      new THREE.MeshBasicMaterial({ map: this.ribbonTex, toneMapped: false, side: THREE.DoubleSide })
+    );
+    ribbon.position.set(standStartX + standLen / 2, 0.68, startZ - 0.31);
+    ribbon.rotation.y = Math.PI;
+    this.group.add(ribbon);
+
+    // Main stand seats (recolored dynamically when switching stadiums!)
+    const seatMatrices: THREE.Matrix4[] = [];
+    const seatColors: THREE.Color[] = [];
+    const offsets: number[] = [];
+    const dummy = new THREE.Object3D();
+    const baseSeat = new THREE.Color(0x0f5a32);
+
+    for (let r = 0; r < rows; r++) {
+      const sz = startZ + r * rowDepth + rowDepth * 0.55;
+      const sy = startY + (r + 1) * rowRise;
+      for (let x = standStartX + 1.0; x < standStartX + standLen - 1.0; x += 0.55) {
+        this.mainSeats.push({ x, y: sy, z: sz, rotY: Math.PI });
+        if ((Math.round(x * 2) + r) % 2 === 0) {
+          dummy.position.set(x, sy + 0.22, sz + 0.18);
+          dummy.rotation.set(0, 0, 0);
+          dummy.updateMatrix();
+          seatMatrices.push(dummy.matrix.clone());
+          const off = (Math.random() - 0.5) * 0.08;
+          offsets.push(off);
+          const c = baseSeat.clone();
+          c.offsetHSL(0, 0, off);
+          seatColors.push(c);
+        }
+      }
+    }
+
+    this.seatBaseTransforms = { count: seatMatrices.length, offsets };
+    this.seatInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.45, 0.4, 0.08),
+      new THREE.MeshStandardMaterial({ roughness: 0.65 }),
+      seatMatrices.length
+    );
+    for (let i = 0; i < seatMatrices.length; i++) {
+      this.seatInst.setMatrixAt(i, seatMatrices[i]);
+      this.seatInst.setColorAt(i, seatColors[i]);
+    }
+    this.seatInst.instanceMatrix.needsUpdate = true;
+    if (this.seatInst.instanceColor) this.seatInst.instanceColor.needsUpdate = true;
+    this.seatInst.receiveShadow = true;
+    this.group.add(this.seatInst);
+
+    // Back-wall glazing panels behind top row
+    const glaze = new THREE.Mesh(new THREE.PlaneGeometry(standLen, 11.5), glassMat);
+    glaze.position.set(standStartX + standLen / 2, 16.5, 37.3);
+    glaze.rotation.y = Math.PI;
+    this.group.add(glaze);
+
+    // Shared Back Stand (-Z side beyond z=-86, 14 rows)
+    const bRows = 14;
+    const bStartX = 0;
+    const bLen = 115;
+    const bStartZ = -86;
+    const bShape = new THREE.Shape();
+    bShape.moveTo(0, 0);
+    bShape.lineTo(0, 0.8);
+    for (let r = 0; r < bRows; r++) {
+      bShape.lineTo(r * rowDepth, 0.8 + (r + 1) * rowRise);
+      bShape.lineTo((r + 1) * rowDepth, 0.8 + (r + 1) * rowRise);
+    }
+    bShape.lineTo(bRows * rowDepth, 0);
+    bShape.closePath();
+
+    const bGeo = new THREE.ExtrudeGeometry(bShape, { depth: bLen, bevelEnabled: false });
+    bGeo.rotateY(Math.PI / 2);
+    const backStand = new THREE.Mesh(bGeo, this.wallMat);
+    backStand.position.set(bStartX, 0, bStartZ);
+    backStand.receiveShadow = true;
+    this.group.add(backStand);
+
+    const bCanopy = new THREE.Mesh(new THREE.BoxGeometry(bLen + 4, 0.45, 13), roofMat);
+    bCanopy.position.set(bStartX + bLen / 2, 11.5, bStartZ - 8.5);
+    bCanopy.castShadow = true;
+    this.group.add(bCanopy);
+
+    for (let r = 0; r < bRows; r++) {
+      const sz = bStartZ - r * rowDepth - rowDepth * 0.55;
+      const sy = 0.8 + (r + 1) * rowRise;
+      for (let x = bStartX + 1.5; x < bStartX + bLen - 1.5; x += 0.8) {
+        this.backSeats.push({ x, y: sy, z: sz, rotY: 0 });
+      }
+    }
+
+    // Grass Berms at east/west curve ends
+    const bermGeo = new THREE.PlaneGeometry(55, 14);
+    for (const [bx, bz, ry] of [
+      [-40, -36.5, Math.PI / 2],
+      [158, -36.5, -Math.PI / 2],
+    ] as const) {
+      const berm = new THREE.Mesh(bermGeo, bermMat);
+      berm.position.set(bx, 3.2, bz);
+      berm.rotation.order = 'YXZ';
+      berm.rotation.y = ry;
+      berm.rotation.x = -0.35;
+      berm.receiveShadow = true;
+      this.group.add(berm);
+    }
+
+    // ================= VENUE 1: HAYWARD CLASSIC (Timber Roof + Helical Tower) =================
+    const hayward = new THREE.Group();
+    const ribPts = (x: number) => [
+      new THREE.Vector3(x, 12.5, 37.5),
+      new THREE.Vector3(x, 22 + 2 * Math.sin(x * 0.05), 30),
+      new THREE.Vector3(x, 24.5, 22),
+      new THREE.Vector3(x, 21.5, 13),
+    ];
+    for (let x = standStartX; x <= standStartX + standLen; x += 5) {
+      const curve = new THREE.CatmullRomCurve3(ribPts(x));
+      const rib = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.35, 8, false), timberMat);
+      rib.castShadow = true;
+      rib.receiveShadow = true;
+      hayward.add(rib);
+
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.65, 13.0, 0.65), timberMat);
+      col.position.set(x, 6.5, 37.5);
+      col.castShadow = true;
+      hayward.add(col);
+    }
+    const segX = 90;
+    const segZ = 18;
+    const mPos: number[] = [];
+    const mIdx: number[] = [];
+    for (let ix = 0; ix <= segX; ix++) {
+      const x = standStartX + (ix / segX) * standLen;
+      const curve = new THREE.CatmullRomCurve3(ribPts(x));
+      for (let iz = 0; iz <= segZ; iz++) {
+        const pt = curve.getPoint(iz / segZ);
+        mPos.push(pt.x, pt.y + 0.35, pt.z);
+      }
+    }
+    for (let ix = 0; ix < segX; ix++) {
+      for (let iz = 0; iz < segZ; iz++) {
+        const a = ix * (segZ + 1) + iz;
+        const b = a + 1;
+        const c = a + (segZ + 1);
+        const d = c + 1;
+        mIdx.push(a, c, b, b, c, d);
+      }
+    }
+    const memGeo = new THREE.BufferGeometry();
+    memGeo.setAttribute('position', new THREE.Float32BufferAttribute(mPos, 3));
+    memGeo.setIndex(mIdx);
+    memGeo.computeVertexNormals();
+    const membrane = new THREE.Mesh(memGeo, roofMat);
+    membrane.castShadow = true;
+    membrane.receiveShadow = true;
+    hayward.add(membrane);
+
+    const hTower = new THREE.Group();
+    hTower.position.set(135, 0, -100);
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 7.0, 52, 24), glassMat);
+    core.position.y = 26;
+    core.castShadow = true;
+    hTower.add(core);
+    for (let k = 0; k < 16; k++) {
+      const baseA = (k / 16) * Math.PI * 2;
+      const finPts: THREE.Vector3[] = [];
+      for (let s = 0; s <= 12; s++) {
+        const t = s / 12;
+        const r = 7.2 - 2.6 * t;
+        const a = baseA + t * 1.1;
+        finPts.push(new THREE.Vector3(Math.cos(a) * r, t * 52, Math.sin(a) * r));
+      }
+      const fin = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(finPts), 16, 0.28, 6, false), timberMat);
+      fin.castShadow = true;
+      hTower.add(fin);
+    }
+    const crown = new THREE.Mesh(new THREE.TorusGeometry(5.1, 0.45, 10, 32), roofMat);
+    crown.rotation.x = Math.PI / 2;
+    crown.position.y = 51.5;
+    hTower.add(crown);
+    const crownGlow = new THREE.Mesh(
+      new THREE.TorusGeometry(5.2, 0.26, 8, 32),
+      new THREE.MeshBasicMaterial({ color: 0xffe48a, toneMapped: false })
+    );
+    crownGlow.rotation.x = Math.PI / 2;
+    crownGlow.position.y = 52.0;
+    this.nightAccents.push(crownGlow);
+    hTower.add(crownGlow);
+    hayward.add(hTower);
+    this.venueGroups.set('hayward', hayward);
+    this.group.add(hayward);
+
+    // ================= VENUE 2: LIBERTY RELAYS BOWL (Brick Arches + Classic Infield Rail) =================
+    const franklin = new THREE.Group();
+    const upperWall = new THREE.Mesh(new THREE.BoxGeometry(standLen + 4, 10.5, 1.8), brickMat);
+    upperWall.position.set(standStartX + standLen / 2, 18.0, 38.2);
+    franklin.add(upperWall);
+    const archTrim = new THREE.Mesh(new THREE.BoxGeometry(standLen + 6, 0.9, 2.5), limestoneMat);
+    archTrim.position.set(standStartX + standLen / 2, 23.4, 38.2);
+    franklin.add(archTrim);
+    for (let x = standStartX + 4; x < standStartX + standLen; x += 9) {
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(1.4, 11.2, 2.4), brickMat);
+      pil.position.set(x, 18.0, 37.6);
+      franklin.add(pil);
+      const win = new THREE.Mesh(new THREE.BoxGeometry(5.2, 5.4, 0.2), glassMat);
+      win.position.set(x + 4.5, 17.6, 37.2);
+      franklin.add(win);
+    }
+    // Iconic classic blue & white infield safety rail hugging the inside oval kerb!
+    const railBlueMat = new THREE.MeshStandardMaterial({ color: 0x0b3a8c, roughness: 0.4, metalness: 0.45 });
+    const railWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.42, metalness: 0.25 });
+    const railPts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 16; i++) railPts.push(new THREE.Vector3(CURVE2_CX + (CURVE1_CX - CURVE2_CX) * (i / 16), 0.92, -0.7));
+    for (let i = 1; i <= 28; i++) {
+      const a = Math.PI / 2 - (Math.PI * i) / 28;
+      railPts.push(new THREE.Vector3(CURVE1_CX + Math.cos(a) * (CURVE_R - 0.7), 0.92, CURVE_CZ + Math.sin(a) * (CURVE_R - 0.7)));
+    }
+    for (let i = 1; i <= 16; i++) railPts.push(new THREE.Vector3(CURVE1_CX - (CURVE1_CX - CURVE2_CX) * (i / 16), 0.92, BACK_Z + 0.7));
+    for (let i = 1; i <= 28; i++) {
+      const a = -Math.PI / 2 - (Math.PI * i) / 28;
+      railPts.push(new THREE.Vector3(CURVE2_CX + Math.cos(a) * (CURVE_R - 0.7), 0.92, CURVE_CZ + Math.sin(a) * (CURVE_R - 0.7)));
+    }
+    const rCurve = new THREE.CatmullRomCurve3(railPts, true);
+    franklin.add(new THREE.Mesh(new THREE.TubeGeometry(rCurve, 160, 0.045, 6, true), railWhiteMat));
+    const postGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.94, 6);
+    for (let i = 0; i < 64; i++) {
+      const pt = rCurve.getPoint(i / 64);
+      const post = new THREE.Mesh(postGeo, railBlueMat);
+      post.position.set(pt.x, 0.47, pt.z);
+      franklin.add(post);
+    }
+    // Historic brick clock tower
+    const fTower = new THREE.Group();
+    fTower.position.set(135, 0, -100);
+    const fBody = new THREE.Mesh(new THREE.BoxGeometry(10, 44, 10), brickMat);
+    fBody.position.y = 22;
+    fTower.add(fBody);
+    const fCap = new THREE.Mesh(new THREE.ConeGeometry(8.2, 12, 4), darkRoofMat);
+    fCap.position.y = 50;
+    fCap.rotation.y = Math.PI / 4;
+    fTower.add(fCap);
+    franklin.add(fTower);
+    this.venueGroups.set('franklin', franklin);
+    this.group.add(franklin);
+
+    // ================= VENUE 3: PEACH STATE COMPLEX (Crimson/Black Steel Trusses) =================
+    const sanford = new THREE.Group();
+    const sDeck = new THREE.Mesh(new THREE.BoxGeometry(standLen + 4, 1.4, 24), darkRoofMat);
+    sDeck.position.set(standStartX + standLen / 2, 22.8, 26.5);
+    sDeck.castShadow = true;
+    sanford.add(sDeck);
+    const sBand = new THREE.Mesh(new THREE.BoxGeometry(standLen + 4.4, 1.2, 0.6), crimsonMat);
+    sBand.position.set(standStartX + standLen / 2, 22.8, 14.3);
+    sanford.add(sBand);
+    for (let x = standStartX + 2; x <= standStartX + standLen; x += 10) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.9, 23, 1.1), steelMat);
+      col.position.set(x, 11.5, 37.8);
+      sanford.add(col);
+      const truss = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.85, 24), crimsonMat);
+      truss.position.set(x, 22.0, 26.5);
+      sanford.add(truss);
+    }
+    for (const tz of [-56, -17]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(3.2, 34, 3.2), crimsonMat);
+      col.position.set(150.5, 17, tz);
+      sanford.add(col);
+    }
+    this.venueGroups.set('sanford', sanford);
+    this.group.add(sanford);
+
+    // ================= VENUE 4: LONE STAR STADIUM (Blue Track + Limestone & Burnt Orange) =================
+    const austin = new THREE.Group();
+    const aRoof = new THREE.Mesh(new THREE.BoxGeometry(standLen + 6, 0.9, 25), whiteSteelMat);
+    aRoof.position.set(standStartX + standLen / 2, 23.6, 26);
+    aRoof.castShadow = true;
+    austin.add(aRoof);
+    const aTrim = new THREE.Mesh(new THREE.BoxGeometry(standLen + 6.4, 1.0, 0.7), orangeMat);
+    aTrim.position.set(standStartX + standLen / 2, 23.6, 13.3);
+    austin.add(aTrim);
+    for (let x = standStartX + 2; x <= standStartX + standLen; x += 8) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(1.1, 23.5, 1.4), limestoneMat);
+      col.position.set(x, 11.75, 37.9);
+      austin.add(col);
+    }
+    const aTower = new THREE.Group();
+    aTower.position.set(135, 0, -100);
+    const aBase = new THREE.Mesh(new THREE.BoxGeometry(8.5, 48, 8.5), limestoneMat);
+    aBase.position.y = 24;
+    aTower.add(aBase);
+    const aTop = new THREE.Mesh(new THREE.BoxGeometry(7.2, 8, 7.2), orangeMat);
+    aTop.position.y = 50;
+    aTower.add(aTop);
+    austin.add(aTower);
+    this.venueGroups.set('austin', austin);
+    this.group.add(austin);
+
+    // ================= 6 DRAMATIC FLOODLIGHT TOWERS + VOLUMETRIC BEAMS =================
+    const haloTex = this.makeHaloTexture();
+    const beamTex = this.makeBeamTexture();
+    const bankMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+    const lightCorners: [number, number][] = [
+      [-25, 30],
+      [55, 38],
+      [140, 30],
+      [-25, -105],
+      [55, -110],
+      [140, -105],
+    ];
+    for (const [lx, lz] of lightCorners) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.78, 38, 10), steelMat);
+      pole.position.set(lx, 19, lz);
+      pole.castShadow = true;
+      this.group.add(pole);
+
+      const bank = new THREE.Mesh(new THREE.BoxGeometry(9.5, 3.4, 0.85), bankMat.clone());
+      bank.position.set(lx, 38.5, lz);
+      bank.lookAt(55, 0, -25);
+      this.floodBanks.push(bank);
+      this.group.add(bank);
+
+      const halo = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: haloTex,
+          color: 0xe6f0ff,
+          transparent: true,
+          opacity: 0.52,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false,
+        })
+      );
+      halo.position.set(lx, 38.5, lz);
+      halo.scale.set(26, 26, 1);
+      halo.visible = false;
+      this.floodHalos.push(halo);
+      this.group.add(halo);
+
+      // Volumetric downward floodlight beam cone (visible at night!)
+      const target = new THREE.Vector3(
+        THREE.MathUtils.clamp(lx * 0.55 + 25, 10, 105),
+        0,
+        lz > -36 ? -12 : -58
+      );
+      const beamOrigin = new THREE.Vector3(lx, 38.5, lz);
+      const beamVec = target.clone().sub(beamOrigin);
+      const beamLen = beamVec.length();
+      const beamGeo = new THREE.CylinderGeometry(2.6, 22, beamLen, 18, 1, true);
+      const beamMat = new THREE.MeshBasicMaterial({
+        map: beamTex,
+        color: 0xdceaff,
+        transparent: true,
+        opacity: 0.065,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const beam = new THREE.Mesh(beamGeo, beamMat);
+      beam.position.copy(beamOrigin).addScaledVector(beamVec, 0.5);
+      beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), beamVec.clone().normalize());
+      beam.visible = false;
+      this.floodBeams.push(beam);
+      this.group.add(beam);
+    }
+
+    // Glowing architectural under-roof & press-box light strips (night mode)
+    const stripMat = new THREE.MeshBasicMaterial({ color: 0xfff0cc, toneMapped: false });
+    const mainStrip = new THREE.Mesh(new THREE.BoxGeometry(standLen - 2, 0.35, 0.45), stripMat);
+    mainStrip.position.set(standStartX + standLen / 2, 20.6, 14.2);
+    this.nightAccents.push(mainStrip);
+    this.group.add(mainStrip);
+
+    const pressStrip = new THREE.Mesh(new THREE.BoxGeometry(standLen - 8, 1.4, 0.25), new THREE.MeshBasicMaterial({ color: 0xffe4ad, toneMapped: false }));
+    pressStrip.position.set(standStartX + standLen / 2, 16.5, 36.8);
+    this.nightAccents.push(pressStrip);
+    this.group.add(pressStrip);
+
+    const backStrip = new THREE.Mesh(new THREE.BoxGeometry(bLen, 0.32, 0.4), stripMat);
+    backStrip.position.set(bStartX + bLen / 2, 11.2, bStartZ - 2.3);
+    this.nightAccents.push(backStrip);
+    this.group.add(backStrip);
+
+    // 4 real night-time PointLight pools lighting the track, athletes, and roof undersides
+    const poolCoords: [number, number, number][] = [
+      [10, 18, 4],
+      [55, 18, 4],
+      [100, 18, 4],
+      [55, 18, -73],
+    ];
+    for (const [px, py, pz] of poolCoords) {
+      const pl = new THREE.PointLight(0xeef4ff, 0, 95, 1.45);
+      pl.position.set(px, py, pz);
+      this.nightPointLights.push(pl);
+      this.group.add(pl);
+    }
+
+    // Live Video Board at (150, 14, -36.5) facing -X (26x12m)
+    this.videoCanvas = document.createElement('canvas');
+    this.videoCanvas.width = 1024;
+    this.videoCanvas.height = 512;
+    this.videoCtx = this.videoCanvas.getContext('2d')!;
+    this.videoTex = new THREE.CanvasTexture(this.videoCanvas);
+    this.videoTex.colorSpace = THREE.SRGBColorSpace;
+
+    const vbFrame = new THREE.Mesh(new THREE.BoxGeometry(1.4, 13.5, 27.6), steelMat);
+    vbFrame.position.set(150.7, 14, -36.5);
+    this.group.add(vbFrame);
+    const vbScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(26, 12),
+      new THREE.MeshBasicMaterial({ map: this.videoTex, toneMapped: false })
+    );
+    vbScreen.position.set(149.95, 14, -36.5);
+    vbScreen.rotation.y = -Math.PI / 2;
+    this.group.add(vbScreen);
+    for (const dz of [-9, 9]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(1.2, 8, 1.2), steelMat);
+      leg.position.set(150.7, 4, -36.5 + dz);
+      this.group.add(leg);
+    }
+
+    // Finish-line Digital Clock at (103, 1.8, -2.5) facing +Z
+    this.clockCanvas = document.createElement('canvas');
+    this.clockCanvas.width = 512;
+    this.clockCanvas.height = 192;
+    this.clockCtx = this.clockCanvas.getContext('2d')!;
+    this.clockTex = new THREE.CanvasTexture(this.clockCanvas);
+    this.clockTex.colorSpace = THREE.SRGBColorSpace;
+    const cBody = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.15, 0.45), steelMat);
+    cBody.position.set(103, 1.8, -2.5);
+    this.group.add(cBody);
+    const cLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.5, 8), steelMat);
+    cLeg.position.set(103, 0.75, -2.5);
+    this.group.add(cLeg);
+    const cFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.6, 0.96),
+      new THREE.MeshBasicMaterial({ map: this.clockTex, toneMapped: false })
+    );
+    cFace.position.set(103, 1.8, -2.26);
+    this.group.add(cFace);
+
+    // Photo-Finish Camera Stand at (100, 0, 13.5) + Trackside Photographer Flash Sprites
+    const pfStand = new THREE.Group();
+    pfStand.position.set(100, 0, 13.5);
+    const pfPost = new THREE.Mesh(new THREE.BoxGeometry(0.6, 3.2, 0.6), steelMat);
+    pfPost.position.y = 1.6;
+    pfStand.add(pfPost);
+    const pfCam = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.42, 0.9), new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.4, metalness: 0.5 }));
+    pfCam.position.set(0, 3.4, -0.1);
+    pfStand.add(pfCam);
+    this.group.add(pfStand);
+
+    const flashSpots: [number, number, number][] = [
+      [96, 1.15, -2.0],
+      [98.5, 1.2, -2.3],
+      [101.2, 1.18, -2.0],
+      [103.5, 1.12, -1.8],
+      [97, 2.1, 13.2],
+      [100.5, 2.2, 13.2],
+      [103, 2.0, 13.2],
+    ];
+    for (const [fx, fy, fz] of flashSpots) {
+      const sp = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: haloTex,
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false,
+        })
+      );
+      sp.position.set(fx, fy, fz);
+      sp.scale.set(2.4, 2.4, 1);
+      this.flashSprites.push(sp);
+      this.group.add(sp);
+    }
+
+    this.setVenue('hayward');
+    this.setNightMode(false);
+    this.updateClock('0.00');
+    this.updateVideoBoard('NCFA 100M FINAL', '0.00', []);
+  }
+
+  private makeHaloTexture(): THREE.CanvasTexture {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d')!;
+    const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+    g.addColorStop(0, 'rgba(255,255,255,0.95)');
+    g.addColorStop(0.25, 'rgba(210,228,255,0.55)');
+    g.addColorStop(1, 'rgba(180,210,255,0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  private makeBeamTexture(): THREE.CanvasTexture {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 256;
+    const ctx = c.getContext('2d')!;
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, 'rgba(255,255,255,0.92)');
+    g.addColorStop(0.25, 'rgba(220,235,255,0.38)');
+    g.addColorStop(0.85, 'rgba(195,220,255,0.08)');
+    g.addColorStop(1, 'rgba(195,220,255,0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 256);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  private redrawRibbon(primaryCss: string, accentColor: string, text: string): void {
+    const ctx = this.ribbonCtx;
+    const grad = ctx.createLinearGradient(0, 0, 1024, 0);
+    grad.addColorStop(0, '#070b12');
+    grad.addColorStop(0.5, primaryCss);
+    grad.addColorStop(1, '#070b12');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 1024, 96);
+    ctx.fillStyle = accentColor;
+    ctx.fillRect(0, 0, 1024, 6);
+    ctx.fillRect(0, 90, 1024, 6);
+    ctx.font = '900 38px "Arial Narrow", Arial, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(text, 512, 50);
+    this.ribbonTex.needsUpdate = true;
+  }
+
+  setVenue(venueId: VenueId): void {
+    this.currentVenue = venueId;
+    const meta = VENUES.find((v) => v.id === venueId) ?? VENUES[0];
+    this.venueGroups.forEach((grp, id) => {
+      grp.visible = id === venueId;
+    });
+    this.wallMat.color.setHex(meta.wallColor);
+    this.fasciaMat.color.setHex(meta.fasciaColor);
+    this.redrawRibbon(meta.primaryCss, meta.accentColor, meta.ribbonText);
+
+    const baseSeat = new THREE.Color(meta.seatColor);
+    const tmp = new THREE.Color();
+    for (let i = 0; i < this.seatBaseTransforms.count; i++) {
+      tmp.copy(baseSeat).offsetHSL(0, 0, this.seatBaseTransforms.offsets[i]);
+      this.seatInst.setColorAt(i, tmp);
+    }
+    if (this.seatInst.instanceColor) this.seatInst.instanceColor.needsUpdate = true;
+  }
+
+  setNightMode(isNight: boolean): void {
+    for (const b of this.floodBanks) {
+      b.visible = true;
+      (b.material as THREE.MeshBasicMaterial).color.setHex(isNight ? 0xffffff : 0xc8d0da);
+    }
+    for (const h of this.floodHalos) {
+      h.visible = isNight;
+    }
+    for (const bm of this.floodBeams) {
+      bm.visible = isNight;
+    }
+    for (const ac of this.nightAccents) {
+      ac.visible = isNight;
+    }
+    for (const pl of this.nightPointLights) {
+      pl.intensity = isNight ? 160 : 0;
+    }
+  }
+
+  updateAtmosphere(elapsed: number, exciteFlashes: boolean): void {
+    this.ribbonTex.offset.x = (elapsed * 0.09) % 1;
+    for (let i = 0; i < this.flashSprites.length; i++) {
+      const sp = this.flashSprites[i];
+      const mat = sp.material as THREE.SpriteMaterial;
+      if (!exciteFlashes) {
+        mat.opacity *= 0.85;
+        continue;
+      }
+      const pulse = Math.sin(elapsed * 23 + i * 2.17) * Math.sin(elapsed * 11.3 + i * 4.9);
+      mat.opacity = pulse > 0.89 ? 0.95 : mat.opacity * 0.78;
+    }
+  }
+
+  updateClock(timeStr: string): void {
+    const ctx = this.clockCtx;
+    ctx.fillStyle = '#080b10';
+    ctx.fillRect(0, 0, 512, 192);
+    ctx.fillStyle = '#f2c318';
+    ctx.font = '900 120px "Arial Narrow", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(timeStr, 256, 102);
+    this.clockTex.needsUpdate = true;
+  }
+
+  updateVideoBoard(
+    title: string,
+    clockStr: string,
+    lines: Array<{ label: string; value: string; color?: string }>
+  ): void {
+    const meta = VENUES.find((v) => v.id === this.currentVenue) ?? VENUES[0];
+    const ctx = this.videoCtx;
+    ctx.fillStyle = '#07111a';
+    ctx.fillRect(0, 0, 1024, 512);
+
+    ctx.fillStyle = meta.primaryCss;
+    ctx.fillRect(0, 0, 1024, 92);
+    ctx.fillStyle = meta.accentColor;
+    ctx.font = '900 44px "Arial Narrow", Arial, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(title, 36, 62);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'right';
+    ctx.font = '900 58px "Arial Narrow", Arial, sans-serif';
+    ctx.fillText(clockStr, 988, 66);
+
+    ctx.textAlign = 'left';
+    let y = 165;
+    for (const row of lines.slice(0, 5)) {
+      ctx.fillStyle = row.color ?? meta.accentColor;
+      ctx.fillRect(36, y - 34, 10, 44);
+      ctx.fillStyle = '#e8eef5';
+      ctx.font = '800 38px "Arial Narrow", Arial, sans-serif';
+      ctx.fillText(row.label, 62, y);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = meta.accentColor;
+      ctx.fillText(row.value, 984, y);
+      ctx.textAlign = 'left';
+      y += 66;
+    }
+
+    this.videoTex.needsUpdate = true;
+  }
+}

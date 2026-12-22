@@ -8,21 +8,23 @@ permissions:
   contents: read
 
 jobs:
-  syntax:
+  validate:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Validate JavaScript module syntax
-        run: |
-          node --check src/data.js
-          node --check src/world.js
-          node --check src/athlete.js
-          node --check src/audio.js
-          node --check src/commentary.js
-          node --check src/presentation.js
-          node --check src/game.js
-          node --check src/mobile.js
-          node --check src/mobile-boost.js
-          node --check src/pace-choice.js
-          node --check src/venue-pacers.js
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run simulation tests
+        run: npm run simtest
+
+      - name: Build production bundle
+        run: npm run build
