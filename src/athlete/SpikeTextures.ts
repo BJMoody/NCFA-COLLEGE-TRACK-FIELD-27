@@ -2,39 +2,69 @@ import * as THREE from 'three';
 
 export type SpikeModelId =
   | 'maxfly2'
-  | 'dragonfly2'
   | 'victory2'
+  | 'dragonfly2'
+  | 'sp3'
   | 'sp4'
   | 'ambition'
+  | 'avanti'
+  | 'sdx'
+  | 'mdx'
+  | 'ldx'
   | 'md500';
 
+export type CanonicalSpikeModelId = Exclude<SpikeModelId, 'md500'>;
+
 export interface SpikeModelMeta {
-  id: SpikeModelId;
+  id: CanonicalSpikeModelId;
   label: string;
   brandInspired: string;
   kind: 'sprint' | 'mid' | 'distance';
+  pinCount: number;
+  plateStyle: string;
+}
+
+/**
+ * Legacy save-file alias: maps old 'md500' to 'mdx'.
+ */
+export function resolveSpikeId(id?: SpikeModelId | string): CanonicalSpikeModelId {
+  if (!id || id === 'md500') return 'mdx';
+  const found = SPIKE_MODELS.find((m) => m.id === id);
+  return found ? found.id : 'maxfly2';
 }
 
 export const SPIKE_MODELS: readonly SpikeModelMeta[] = [
-  { id: 'maxfly2', label: 'Maxfly 2 (Air Sprint)', brandInspired: 'Aero Sprint', kind: 'sprint' },
-  { id: 'dragonfly2', label: 'Dragonfly 2 Elite', brandInspired: 'Aero Distance', kind: 'distance' },
-  { id: 'victory2', label: 'Victory 2 (Mid-Dist)', brandInspired: 'Aero Mid', kind: 'mid' },
-  { id: 'sp4', label: 'Prime SP4 (Sprint)', brandInspired: 'Tri-Stripe Sprint', kind: 'sprint' },
-  { id: 'ambition', label: 'Ambition (Mid-Dist)', brandInspired: 'Tri-Stripe Mid', kind: 'mid' },
-  { id: 'md500', label: 'MD-500 / MD-X', brandInspired: 'Velocity Mid', kind: 'mid' },
+  { id: 'maxfly2', label: 'Aero Max Sprint 2', brandInspired: 'Aero Sprint', kind: 'sprint', pinCount: 6, plateStyle: 'Full Aero' },
+  { id: 'victory2', label: 'Aero Mid Air 2', brandInspired: 'Aero Mid', kind: 'mid', pinCount: 4, plateStyle: 'Dual Pod' },
+  { id: 'dragonfly2', label: 'Aero Distance 2', brandInspired: 'Aero Distance', kind: 'distance', pinCount: 4, plateStyle: 'Horseshoe' },
+  { id: 'sp3', label: 'Tri-Stripe SP3', brandInspired: 'Tri-Stripe Sprint', kind: 'sprint', pinCount: 6, plateStyle: 'Full Iridescent' },
+  { id: 'sp4', label: 'Tri-Stripe SP4', brandInspired: 'Tri-Stripe Sprint', kind: 'sprint', pinCount: 6, plateStyle: 'Bridge Cutout' },
+  { id: 'ambition', label: 'Tri-Stripe Ambition', brandInspired: 'Tri-Stripe Mid', kind: 'mid', pinCount: 5, plateStyle: 'Split Heel' },
+  { id: 'avanti', label: 'Tri-Stripe Avanti', brandInspired: 'Tri-Stripe Dist', kind: 'distance', pinCount: 6, plateStyle: 'Lattice Rods' },
+  { id: 'sdx', label: 'Velocity SD-X', brandInspired: 'Velocity Sprint', kind: 'sprint', pinCount: 8, plateStyle: 'Full Carbon' },
+  { id: 'mdx', label: 'Velocity MD-X v3', brandInspired: 'Velocity Mid', kind: 'mid', pinCount: 6, plateStyle: 'Carbon Spine' },
+  { id: 'ldx', label: 'Velocity LD-X v3', brandInspired: 'Velocity Dist', kind: 'distance', pinCount: 4, plateStyle: 'Window Rim' },
 ];
 
-export const SPRINT_SPIKE_IDS: readonly SpikeModelId[] = ['maxfly2', 'sp4', 'victory2'];
-export const DISTANCE_SPIKE_IDS: readonly SpikeModelId[] = ['dragonfly2', 'victory2', 'ambition', 'md500'];
+export const SPRINT_SPIKE_IDS: readonly CanonicalSpikeModelId[] = ['maxfly2', 'sp3', 'sp4', 'sdx'];
+export const DISTANCE_SPIKE_IDS: readonly CanonicalSpikeModelId[] = [
+  'dragonfly2',
+  'victory2',
+  'ambition',
+  'avanti',
+  'mdx',
+  'ldx',
+];
 
-const spikeCache = new Map<SpikeModelId, THREE.CanvasTexture>();
+const spikeCache = new Map<CanonicalSpikeModelId, THREE.CanvasTexture>();
 
 /**
- * Generates crisp 512x256 side-profile track spike textures matching
- * tools/blender/build_athlete_v2.py shoe UVs (u: 0=heel -> 1=toe, v: 0=sole -> 1=collar).
+ * Generates crisp 512x256 side-profile track spike textures for fallback mannequin
+ * compatibility and UI thumbnails. Original NCFA visual identity only.
  */
 export function getSpikeTexture(id: SpikeModelId, maxAnisotropy = 8): THREE.CanvasTexture {
-  const cached = spikeCache.get(id);
+  const cid = resolveSpikeId(id);
+  const cached = spikeCache.get(cid);
   if (cached) return cached;
 
   const W = 512;
@@ -44,9 +74,7 @@ export function getSpikeTexture(id: SpikeModelId, maxAnisotropy = 8): THREE.Canv
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
 
-  // Base colorway & design per iconic pro spike
-  if (id === 'maxfly2') {
-    // Volt / Hyper Pink / White knit with translucent turquoise forefoot air-pod
+  if (cid === 'maxfly2') {
     const grad = ctx.createLinearGradient(0, 0, W, 0);
     grad.addColorStop(0, '#f5f6f8');
     grad.addColorStop(0.55, '#fff4ec');
@@ -54,21 +82,14 @@ export function getSpikeTexture(id: SpikeModelId, maxAnisotropy = 8): THREE.Canv
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
     drawKnitMesh(ctx, W, H, 'rgba(0,0,0,0.08)');
-    // Forefoot translucent Air-Pod window
     ctx.fillStyle = '#18d4e8';
     ctx.fillRect(250, 178, 168, 42);
-    ctx.strokeStyle = '#0a5e6b';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(250, 178, 168, 42);
-    // Heel collar trim + speed swoosh
     ctx.fillStyle = '#111418';
     ctx.fillRect(0, 0, 130, 56);
-    drawSpeedSwoosh(ctx, 130, 118, 250, '#ff2d55', '#111418');
-    // Carbon plate midsole line
+    drawSpeedArc(ctx, 130, 118, 250, '#ff2d55', '#111418');
     ctx.fillStyle = '#181c22';
     ctx.fillRect(0, 220, W, 36);
-  } else if (id === 'dragonfly2') {
-    // Proto White / Total Orange / Black featherweight distance spike
+  } else if (cid === 'dragonfly2') {
     ctx.fillStyle = '#f6f7f9';
     ctx.fillRect(0, 0, W, H);
     drawKnitMesh(ctx, W, H, 'rgba(20,25,35,0.07)');
@@ -80,14 +101,10 @@ export function getSpikeTexture(id: SpikeModelId, maxAnisotropy = 8): THREE.Canv
     ctx.lineTo(0, 225);
     ctx.closePath();
     ctx.fill();
-    // Black speed heel
-    ctx.fillStyle = '#14171c';
-    ctx.fillRect(0, 0, 95, 70);
-    drawSpeedSwoosh(ctx, 120, 112, 270, '#111418', '#ff5a1f');
+    drawSpeedArc(ctx, 120, 112, 270, '#111418', '#ff5a1f');
     ctx.fillStyle = '#ff5a1f';
     ctx.fillRect(0, 224, W, 32);
-  } else if (id === 'victory2') {
-    // Mint / Volt / Obsidian mid-distance spike with dual forefoot pods
+  } else if (cid === 'victory2') {
     const grad = ctx.createLinearGradient(0, 0, W, 0);
     grad.addColorStop(0, '#0f1722');
     grad.addColorStop(0.5, '#19c29c');
@@ -95,19 +112,23 @@ export function getSpikeTexture(id: SpikeModelId, maxAnisotropy = 8): THREE.Canv
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
     drawKnitMesh(ctx, W, H, 'rgba(0,0,0,0.09)');
-    // Dual air-pod chambers
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     ctx.fillRect(245, 180, 74, 34);
     ctx.fillRect(334, 180, 74, 34);
-    drawSpeedSwoosh(ctx, 110, 115, 250, '#ffffff', '#0b131e');
+    drawSpeedArc(ctx, 110, 115, 250, '#ffffff', '#0b131e');
     ctx.fillStyle = '#0d131a';
     ctx.fillRect(0, 220, W, 36);
-  } else if (id === 'sp4') {
-    // Prime SP4: Core Black / Lucid Lemon / Cloud White with sharp triple diagonal stripes
+  } else if (cid === 'sp3') {
+    ctx.fillStyle = '#1b2029';
+    ctx.fillRect(0, 0, W, H);
+    drawKnitMesh(ctx, W, H, 'rgba(255,255,255,0.08)');
+    drawTripleStripes(ctx, '#ff6b1a');
+    ctx.fillStyle = '#6ee7ff';
+    ctx.fillRect(0, 220, W, 36);
+  } else if (cid === 'sp4') {
     ctx.fillStyle = '#12151a';
     ctx.fillRect(0, 0, W, H);
     drawKnitMesh(ctx, W, H, 'rgba(255,255,255,0.06)');
-    // Lucid Lemon forefoot glow
     ctx.fillStyle = '#d4ff24';
     ctx.beginPath();
     ctx.moveTo(270, 225);
@@ -115,46 +136,42 @@ export function getSpikeTexture(id: SpikeModelId, maxAnisotropy = 8): THREE.Canv
     ctx.lineTo(W, 225);
     ctx.closePath();
     ctx.fill();
-    // Crisp triple diagonal side stripes
-    ctx.fillStyle = '#ffffff';
-    for (const ox of [150, 200, 250]) {
-      ctx.beginPath();
-      ctx.moveTo(ox, 195);
-      ctx.lineTo(ox + 34, 65);
-      ctx.lineTo(ox + 60, 65);
-      ctx.lineTo(ox + 26, 195);
-      ctx.closePath();
-      ctx.fill();
-    }
+    drawTripleStripes(ctx, '#ffffff');
     ctx.fillStyle = '#d4ff24';
     ctx.fillRect(0, 220, W, 36);
-  } else if (id === 'ambition') {
-    // Adizero Ambition: Solar Red / Cloud White / Core Black triple stripes
+  } else if (cid === 'ambition') {
     ctx.fillStyle = '#e62e2d';
     ctx.fillRect(0, 0, W, H);
     drawKnitMesh(ctx, W, H, 'rgba(0,0,0,0.09)');
-    // Black sculpted collar & heel
     ctx.fillStyle = '#14161a';
     ctx.fillRect(0, 0, 120, 92);
-    // Triple white speed stripes
-    ctx.fillStyle = '#f8f9fb';
-    for (const ox of [165, 212, 259]) {
-      ctx.beginPath();
-      ctx.moveTo(ox, 198);
-      ctx.lineTo(ox + 28, 72);
-      ctx.lineTo(ox + 52, 72);
-      ctx.lineTo(ox + 24, 198);
-      ctx.closePath();
-      ctx.fill();
-    }
+    drawTripleStripes(ctx, '#f8f9fb');
     ctx.fillStyle = '#111418';
     ctx.fillRect(0, 220, W, 36);
-  } else {
-    // MD-500 / MD-X: Crisp White / Cobalt Blue / Crimson chevron
+  } else if (cid === 'avanti') {
+    const grad = ctx.createLinearGradient(0, 0, W, 0);
+    grad.addColorStop(0, '#eef2f6');
+    grad.addColorStop(0.6, '#d9f99d');
+    grad.addColorStop(1, '#10b981');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+    drawKnitMesh(ctx, W, H, 'rgba(0,0,0,0.06)');
+    drawTripleStripes(ctx, '#111827');
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(0, 222, W, 34);
+  } else if (cid === 'sdx') {
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, W, H);
+    drawKnitMesh(ctx, W, H, 'rgba(10,20,40,0.06)');
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(0, 165, W, 55);
+    drawChevronMark(ctx, '#111827');
+    ctx.fillStyle = '#141820';
+    ctx.fillRect(0, 220, W, 36);
+  } else if (cid === 'mdx') {
     ctx.fillStyle = '#f4f6f9';
     ctx.fillRect(0, 0, W, H);
     drawKnitMesh(ctx, W, H, 'rgba(15,35,75,0.06)');
-    // Cobalt blue midsole heel wrap
     ctx.fillStyle = '#1850b8';
     ctx.beginPath();
     ctx.moveTo(0, 120);
@@ -164,17 +181,23 @@ export function getSpikeTexture(id: SpikeModelId, maxAnisotropy = 8): THREE.Canv
     ctx.lineTo(0, 228);
     ctx.closePath();
     ctx.fill();
-    // Crimson speed chevron emblem
-    ctx.fillStyle = '#d92338';
-    ctx.font = 'italic 900 72px Arial, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('VX', 265, 118);
+    drawChevronMark(ctx, '#d92338');
     ctx.fillStyle = '#141820';
     ctx.fillRect(0, 224, W, 32);
+  } else {
+    // ldx
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, W, H);
+    drawKnitMesh(ctx, W, H, 'rgba(20,25,35,0.06)');
+    ctx.fillStyle = '#7c3aed';
+    ctx.fillRect(0, 148, W, 72);
+    ctx.fillStyle = '#f4f6f9';
+    ctx.fillRect(140, 180, 160, 28);
+    drawChevronMark(ctx, '#0f172a');
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 222, W, 34);
   }
 
-  // Laces detail strip across vamp
   ctx.fillStyle = 'rgba(255,255,255,0.45)';
   for (let i = 0; i < 4; i++) {
     ctx.fillRect(150 + i * 28, 12 + i * 6, 12, 22);
@@ -185,7 +208,7 @@ export function getSpikeTexture(id: SpikeModelId, maxAnisotropy = 8): THREE.Canv
   tex.anisotropy = maxAnisotropy;
   tex.flipY = false;
   tex.needsUpdate = true;
-  spikeCache.set(id, tex);
+  spikeCache.set(cid, tex);
   return tex;
 }
 
@@ -199,7 +222,28 @@ function drawKnitMesh(ctx: CanvasRenderingContext2D, w: number, h: number, col: 
   }
 }
 
-function drawSpeedSwoosh(
+function drawTripleStripes(ctx: CanvasRenderingContext2D, color: string): void {
+  ctx.fillStyle = color;
+  for (const ox of [150, 200, 250]) {
+    ctx.beginPath();
+    ctx.moveTo(ox, 195);
+    ctx.lineTo(ox + 34, 65);
+    ctx.lineTo(ox + 60, 65);
+    ctx.lineTo(ox + 26, 195);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function drawChevronMark(ctx: CanvasRenderingContext2D, color: string): void {
+  ctx.fillStyle = color;
+  ctx.font = 'italic 900 72px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('VX', 265, 118);
+}
+
+function drawSpeedArc(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,

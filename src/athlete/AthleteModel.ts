@@ -3,7 +3,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { AthleteBuild, School } from '../game/data';
 import { getJerseyTexture } from './JerseyTextures';
-import { getSpikeTexture, SpikeModelId } from './SpikeTextures';
+import { CanonicalSpikeModelId, getSpikeTexture, resolveSpikeId, SPIKE_MODELS, SpikeModelId } from './SpikeTextures';
+
+export type LodLevel = 0 | 1 | 2;
 
 export type BoneKey =
   | 'hips'
@@ -82,10 +84,12 @@ export interface AthleteAppearance {
   buildWidth?: number;
   hasHeadband?: boolean;
   hasArmSleeve?: boolean;
+  initialLod?: LodLevel;
 }
 
 let cachedFabricBump: THREE.CanvasTexture | null = null;
 let cachedSkinBump: THREE.CanvasTexture | null = null;
+let cachedContactShadowTex: THREE.CanvasTexture | null = null;
 
 function getFabricBumpTexture(): THREE.CanvasTexture {
   if (cachedFabricBump) return cachedFabricBump;
@@ -136,30 +140,113 @@ function getSkinBumpTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-const cachedGltfScenes = new Map<AthleteBuild, THREE.Group>();
-const loadPromises = new Map<AthleteBuild, Promise<THREE.Group | null>>();
+function getContactShadowTexture(): THREE.CanvasTexture {
+  if (cachedContactShadowTex) return cachedContactShadowTex;
+  const s = 128;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createRadialGradient(s / 2, s / 2, s * 0.06, s / 2, s / 2, s * 0.48);
+  grad.addColorStop(0, 'rgba(8, 10, 14, 0.72)');
+  grad.addColorStop(0.55, 'rgba(8, 10, 14, 0.28)');
+  grad.addColorStop(1, 'rgba(8, 10, 14, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, s, s);
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  cachedContactShadowTex = tex;
+  return tex;
+}
 
-export function preloadAthleteGLB(build: AthleteBuild = 'male'): Promise<THREE.Group | null> {
-  const cached = cachedGltfScenes.get(build);
+const sharedLoader = new GLTFLoader();
+const cachedGltfScenes = new Map<string, THREE.Group>();
+const loadPromises = new Map<string, Promise<THREE.Group | null>>();
+
+export function preloadAthleteGLB(
+  build: AthleteBuild = 'male',
+  lod: LodLevel = 0
+): Promise<THREE.Group | null> {
+  const key = `${build}:lod${lod}`;
+  const cached = cachedGltfScenes.get(key);
   if (cached) return Promise.resolve(cached);
-  const existing = loadPromises.get(build);
+  const existing = loadPromises.get(key);
   if (existing) return existing;
 
-  const url = build === 'female' ? './models/athlete_female.glb' : './models/athlete.glb';
-  const loader = new GLTFLoader();
-  const p = loader
-    .loadAsync(url)
+  const aaaUrl = `./models/aaa/athlete_${build}_lod${lod}.glb`;
+  const legacyUrl = build === 'female' ? './models/athlete_female.glb' : './models/athlete.glb';
+
+  const p = sharedLoader
+    .loadAsync(aaaUrl)
     .then((gltf) => {
-      cachedGltfScenes.set(build, gltf.scene);
+      cachedGltfScenes.set(key, gltf.scene);
       return gltf.scene;
     })
     .catch((err) => {
-      console.warn(`AthleteModel: failed to load ${url}, using fallback mannequin.`, err);
+      console.warn(`AthleteModel: AAA GLB failed (${aaaUrl}), trying legacy ${legacyUrl}`, err);
+      return sharedLoader
+        .loadAsync(legacyUrl)
+        .then((gltf) => {
+          cachedGltfScenes.set(key, gltf.scene);
+          return gltf.scene;
+        })
+        .catch((err2) => {
+          console.warn(`AthleteModel: failed to load ${legacyUrl}, using fallback mannequin.`, err2);
+          return null;
+        });
+    });
+
+  loadPromises.set(key, p);
+  return p;
+}
+
+const cachedSpikeScenes = new Map<string, THREE.Group>();
+const spikePromises = new Map<string, Promise<THREE.Group | null>>();
+
+export function preloadSpikeGLB(
+  id: SpikeModelId,
+  lod: LodLevel = 0
+): Promise<THREE.Group | null> {
+  const cid = resolveSpikeId(id);
+  const key = `${cid}:lod${lod}`;
+  const cached = cachedSpikeScenes.get(key);
+  if (cached) return Promise.resolve(cached);
+  const existing = spikePromises.get(key);
+  if (existing) return existing;
+
+  const url = `./models/aaa/spikes/${cid}_lod${lod}.glb`;
+  const p = sharedLoader
+    .loadAsync(url)
+    .then((gltf) => {
+      cachedSpikeScenes.set(key, gltf.scene);
+      return gltf.scene;
+    })
+    .catch((err) => {
+      console.warn(`AthleteModel: failed to load spike GLB ${url}`, err);
       return null;
     });
 
-  loadPromises.set(build, p);
+  spikePromises.set(key, p);
   return p;
+}
+
+export function getCachedSpikeGLB(id: SpikeModelId, lod: LodLevel = 0): THREE.Group | null {
+  const cid = resolveSpikeId(id);
+  return cachedSpikeScenes.get(`${cid}:lod${lod}`) ?? null;
+}
+
+let allSpikesPromise: Promise<void> | null = null;
+
+export function preloadAllSpikes(): Promise<void> {
+  if (allSpikesPromise) return allSpikesPromise;
+  const tasks: Promise<unknown>[] = [];
+  for (const m of SPIKE_MODELS) {
+    tasks.push(preloadSpikeGLB(m.id, 0));
+    tasks.push(preloadSpikeGLB(m.id, 1));
+    tasks.push(preloadSpikeGLB(m.id, 2));
+  }
+  allSpikesPromise = Promise.all(tasks).then(() => undefined);
+  return allSpikesPromise;
 }
 
 function normalizeBoneName(raw: string): string {
@@ -173,11 +260,17 @@ export class AthleteModel {
   readonly boneNames: string[] = [];
   readonly leftArmAdductRest: number;
   readonly rightArmAdductRest: number;
+  readonly activeSpikeId: CanonicalSpikeModelId;
+  hasAttachedSpikes = false;
 
   private readonly bases = new Map<BoneKey, BoneBasis>();
   private readonly hipsRestPos = new THREE.Vector3();
   private readonly hipsUpLocal = new THREE.Vector3(0, 1, 0);
   private readonly hipsBone: THREE.Object3D | null = null;
+  private readonly shoeLodNodes: Record<LodLevel, THREE.Object3D[]> = { 0: [], 1: [], 2: [] };
+  private forcedLod: LodLevel | null = null;
+  private currentLod: LodLevel = 0;
+
   private readonly windUniforms = {
     uTime: { value: 0 },
     uWind: { value: 1.0 },
@@ -193,6 +286,23 @@ export class AthleteModel {
 
   constructor(appearance: AthleteAppearance, template: THREE.Group | null) {
     this.root.name = `athlete-${appearance.school.abbr}`;
+    this.activeSpikeId = resolveSpikeId(appearance.spikeModel ?? 'maxfly2');
+    this.currentLod = appearance.initialLod ?? 0;
+
+    // Ground-contact AO shadow disc directly under runner root
+    const contactShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.76, 0.76),
+      new THREE.MeshBasicMaterial({
+        map: getContactShadowTexture(),
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+      })
+    );
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = 0.009;
+    contactShadow.renderOrder = 1;
+    this.root.add(contactShadow);
 
     const wrapper = new THREE.Group();
     this.root.add(wrapper);
@@ -246,8 +356,6 @@ export class AthleteModel {
         // CRITICAL ARM-SWING FIX:
         // First measure & BAKE the arm-down adduction directly into LeftArm & RightArm quaternions,
         // THEN updateMatrixWorld(true), and ONLY THEN precompute latLocal/fwdLocal/upLocal for every bone!
-        // This guarantees LeftForeArm & RightForeArm's pitch axis is 100% aligned with character +X
-        // so arms pump pure BACK-AND-FORTH parallel to the torso (zero side-to-side swing!).
         const leftArmBone = boneLookup.get('leftarm')!;
         const leftForeBone = boneLookup.get('leftforearm')!;
         const rightArmBone = boneLookup.get('rightarm')!;
@@ -267,6 +375,14 @@ export class AthleteModel {
         bakeAdduct(leftArmBone, SIGN.leftArmAdduct, this.leftArmAdductRest);
         bakeAdduct(rightArmBone, SIGN.rightArmAdduct, this.rightArmAdductRest);
         this.root.updateMatrixWorld(true);
+
+        // Mount modular 3D spike GLB pair onto LeftFoot / RightFoot in exact rest ground orientation!
+        this.attachSpikes(
+          boneLookup.get('leftfoot')!,
+          boneLookup.get('rightfoot')!,
+          wrapper,
+          hScale
+        );
 
         const boneWorldQ = new THREE.Quaternion();
         const rel = new THREE.Quaternion();
@@ -294,6 +410,7 @@ export class AthleteModel {
         this.hipsRestPos.copy(hips.position);
         const hipsBasis = this.bases.get('hips')!;
         this.hipsUpLocal.copy(hipsBasis.upLocal);
+        this.applyShoeLodVisibility(this.currentLod);
         return;
       }
 
@@ -312,6 +429,128 @@ export class AthleteModel {
     if (this.hipsBone) this.hipsRestPos.copy(this.hipsBone.position);
   }
 
+  private findShoeMesh(scene: THREE.Group, side: 'L' | 'R'): THREE.Object3D | null {
+    const prefix = `Spike_${side}_`;
+    let found: THREE.Object3D | null = null;
+    scene.traverse((obj) => {
+      if (found) return;
+      if ((obj as THREE.Mesh).isMesh && obj.name.startsWith(prefix)) {
+        found = obj;
+      } else if (obj.name.startsWith(prefix) && obj.children.length > 0) {
+        found = obj;
+      }
+    });
+    if (found) return found;
+    // Fallback by side x sign among top-level children
+    const meshes: THREE.Object3D[] = [];
+    scene.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) meshes.push(o);
+    });
+    if (meshes.length === 2) {
+      return side === 'L'
+        ? meshes.sort((a, b) => b.position.x - a.position.x)[0]
+        : meshes.sort((a, b) => a.position.x - b.position.x)[0];
+    }
+    return meshes[0] ?? null;
+  }
+
+  private attachSpikes(
+    leftFoot: THREE.Object3D,
+    rightFoot: THREE.Object3D,
+    wrapper: THREE.Group,
+    heightScale: number
+  ): void {
+    const lod0Scene = getCachedSpikeGLB(this.activeSpikeId, 0);
+    if (!lod0Scene) {
+      this.hasAttachedSpikes = false;
+      return;
+    }
+
+    const wrapWorldPos = new THREE.Vector3();
+    const wrapWorldQ = new THREE.Quaternion();
+    wrapper.getWorldPosition(wrapWorldPos);
+    wrapper.getWorldQuaternion(wrapWorldQ);
+    const shoeScale = THREE.MathUtils.clamp(heightScale * 0.98, 0.88, 1.12);
+
+    const mountSide = (footBone: THREE.Object3D, side: 'L' | 'R') => {
+      const refSrc = this.findShoeMesh(lod0Scene, side);
+      if (!refSrc) return;
+
+      // Measure LOD0 bounding box in shoe-local space (with position reset so recentering is exact)
+      const refClone = refSrc.clone(true);
+      refClone.position.set(0, 0, 0);
+      refClone.rotation.set(0, 0, 0);
+      refClone.scale.set(1, 1, 1);
+      refClone.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(refClone);
+      const centerX = (box.min.x + box.max.x) * 0.5;
+      const minY = box.min.y;
+      // Place heel counter ~6.8 cm behind the ankle center for anatomical cup alignment
+      const shiftZ = -(box.min.z + 0.068);
+
+      const shoeAnchor = new THREE.Group();
+      shoeAnchor.name = `MountedSpike_${side}_${this.activeSpikeId}`;
+
+      const ankleWorld = new THREE.Vector3();
+      footBone.getWorldPosition(ankleWorld);
+      shoeAnchor.position.set(ankleWorld.x, wrapWorldPos.y, ankleWorld.z);
+      shoeAnchor.quaternion.copy(wrapWorldQ);
+      shoeAnchor.scale.setScalar(shoeScale);
+
+      for (const lod of [0, 1, 2] as const) {
+        const sceneLod = getCachedSpikeGLB(this.activeSpikeId, lod) ?? lod0Scene;
+        const src = this.findShoeMesh(sceneLod, side);
+        if (!src) continue;
+        const meshClone = src.clone(true);
+        meshClone.position.set(-centerX, -minY, shiftZ);
+        meshClone.rotation.set(0, 0, 0);
+        meshClone.scale.set(1, 1, 1);
+        meshClone.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh) {
+            o.castShadow = lod < 2;
+            o.receiveShadow = true;
+          }
+        });
+        shoeAnchor.add(meshClone);
+        this.shoeLodNodes[lod].push(meshClone);
+      }
+
+      this.root.add(shoeAnchor);
+      shoeAnchor.updateMatrixWorld(true);
+      footBone.attach(shoeAnchor);
+      this.hasAttachedSpikes = true;
+    };
+
+    mountSide(leftFoot, 'L');
+    mountSide(rightFoot, 'R');
+  }
+
+  private applyShoeLodVisibility(lod: LodLevel): void {
+    for (const lv of [0, 1, 2] as const) {
+      const show = lv === lod;
+      for (const node of this.shoeLodNodes[lv]) {
+        node.visible = show;
+      }
+    }
+  }
+
+  forceLOD(lod: LodLevel | null): void {
+    this.forcedLod = lod;
+    if (lod != null) {
+      this.currentLod = lod;
+      this.applyShoeLodVisibility(lod);
+    }
+  }
+
+  updateLOD(distMeters: number): void {
+    if (this.forcedLod != null) return;
+    const next: LodLevel = distMeters < 14 ? 0 : distMeters < 32 ? 1 : 2;
+    if (next !== this.currentLod) {
+      this.currentLod = next;
+      this.applyShoeLodVisibility(next);
+    }
+  }
+
   private measureArmAdduct(
     armBone: THREE.Object3D,
     forearmBone: THREE.Object3D,
@@ -322,7 +561,6 @@ export class AthleteModel {
     armBone.getWorldPosition(a);
     forearmBone.getWorldPosition(b);
     const dir = b.sub(a).applyQuaternion(charFrameInv).normalize();
-    // Measure lateral angle in XY plane only so forward A-pose arm pitch stays intact
     const angXY = Math.atan2(Math.abs(dir.x), Math.max(0.05, -dir.y));
     return Math.max(0.04, angXY + 0.04);
   }
@@ -368,31 +606,39 @@ export class AthleteModel {
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       const nextMats = mats.map((m) => {
         if (!m) return m;
+        const orig = m as THREE.MeshStandardMaterial;
         const name = (m.name || '').toLowerCase();
+
         if (name.includes('skin')) {
-          const origMap = (m as THREE.MeshStandardMaterial).map ?? null;
           return new THREE.MeshPhysicalMaterial({
             name: m.name,
-            map: origMap,
-            bumpMap: skinBump,
+            map: orig.map ?? null,
+            normalMap: orig.normalMap ?? null,
+            normalScale: orig.normalScale ? orig.normalScale.clone() : new THREE.Vector2(0.85, 0.85),
+            roughnessMap: orig.roughnessMap ?? null,
+            bumpMap: orig.normalMap ? null : skinBump,
             bumpScale: 0.0018,
             color: skinColor,
-            roughness: 0.46,
+            roughness: orig.roughnessMap ? 1.0 : 0.48,
             metalness: 0.0,
             sheen: 0.28,
             sheenColor: new THREE.Color(0x993a24),
             clearcoat: 0.14,
-            clearcoatRoughness: 0.55,
+            clearcoatRoughness: 0.52,
           });
         }
+
         if (name.includes('singlet')) {
           const sm = new THREE.MeshPhysicalMaterial({
             name: m.name,
             color: 0xffffff,
             map: jerseyTex,
-            bumpMap: fabricBump,
+            normalMap: orig.normalMap ?? null,
+            normalScale: orig.normalScale ? orig.normalScale.clone() : new THREE.Vector2(0.9, 0.9),
+            roughnessMap: orig.roughnessMap ?? null,
+            bumpMap: orig.normalMap ? null : fabricBump,
             bumpScale: 0.0032,
-            roughness: 0.78,
+            roughness: orig.roughnessMap ? 1.0 : 0.78,
             metalness: 0.0,
             sheen: 0.45,
             sheenRoughness: 0.72,
@@ -416,18 +662,23 @@ export class AthleteModel {
           };
           return sm;
         }
+
         if (name.includes('shorts')) {
           return new THREE.MeshPhysicalMaterial({
             name: m.name,
             color: shortsColor,
-            bumpMap: fabricBump,
+            normalMap: orig.normalMap ?? null,
+            normalScale: orig.normalScale ? orig.normalScale.clone() : new THREE.Vector2(0.85, 0.85),
+            roughnessMap: orig.roughnessMap ?? null,
+            bumpMap: orig.normalMap ? null : fabricBump,
             bumpScale: 0.0028,
-            roughness: 0.76,
+            roughness: orig.roughnessMap ? 1.0 : 0.76,
             metalness: 0.0,
             sheen: 0.4,
             sheenRoughness: 0.75,
           });
         }
+
         if (name === 'spikeplate' || name.includes('plate')) {
           return new THREE.MeshStandardMaterial({
             name: m.name,
@@ -455,13 +706,16 @@ export class AthleteModel {
             clearcoatRoughness: 0.38,
           });
         }
-        const cloned = m.clone() as THREE.MeshStandardMaterial;
+
         if (name.includes('hair')) {
           const hm = new THREE.MeshStandardMaterial({
             name: m.name,
             color: hairTint,
-            roughness: 0.78,
-            metalness: 0.04,
+            normalMap: orig.normalMap ?? null,
+            normalScale: orig.normalScale ? orig.normalScale.clone() : new THREE.Vector2(1.0, 1.0),
+            roughnessMap: orig.roughnessMap ?? null,
+            roughness: orig.roughnessMap ? 1.0 : 0.76,
+            metalness: 0.05,
           });
           hm.onBeforeCompile = (shader) => {
             shader.uniforms.uTime = this.windUniforms.uTime;
@@ -473,11 +727,9 @@ export class AthleteModel {
               shader.vertexShader.replace(
                 '#include <begin_vertex>',
                 `#include <begin_vertex>
-                // Scalp-anchored tip-weighted mask (+Z = face front, -Z = hanging back locs/ponytail, +Y = up)
                 float backDrop = clamp((-position.z - 0.045) / 0.14, 0.0, 1.0);
                 float crownLift = clamp((position.y - 1.79) / 0.12, 0.0, 1.0);
                 float flutter = sin(uTime * 19.0 + position.x * 40.0 + position.z * 35.0);
-                // Hanging tails bounce freely up/down; crown volume only lifts upward so it never dips inside the scalp!
                 transformed.y += uHairBounce * 0.036 * backDrop + max(0.0, uHairBounce) * 0.018 * crownLift;
                 transformed.z -= (abs(uHairBounce) * 0.018 + max(0.0, uHairBounce) * 0.014) * backDrop;
                 transformed.z -= flutter * 0.004 * (backDrop + crownLift * 0.35) * clamp(uWind * 0.22, 0.0, 1.8);
@@ -485,25 +737,36 @@ export class AthleteModel {
               );
           };
           return hm;
-        } else if (name.includes('headband')) {
+        }
+
+        if (name.includes('headband')) {
           return new THREE.MeshPhysicalMaterial({
             name: m.name,
             color: headbandColor,
-            bumpMap: fabricBump,
+            normalMap: orig.normalMap ?? null,
+            roughnessMap: orig.roughnessMap ?? null,
+            bumpMap: orig.normalMap ? null : fabricBump,
             bumpScale: 0.003,
-            roughness: 0.84,
+            roughness: orig.roughnessMap ? 1.0 : 0.84,
             sheen: 0.35,
           });
-        } else if (name.includes('armsleeve') || name.includes('sleeve')) {
+        }
+
+        if (name.includes('armsleeve') || name.includes('sleeve')) {
           return new THREE.MeshPhysicalMaterial({
             name: m.name,
             color: sleeveColor,
-            bumpMap: fabricBump,
+            normalMap: orig.normalMap ?? null,
+            roughnessMap: orig.roughnessMap ?? null,
+            bumpMap: orig.normalMap ? null : fabricBump,
             bumpScale: 0.0022,
-            roughness: 0.66,
+            roughness: orig.roughnessMap ? 1.0 : 0.66,
             sheen: 0.3,
           });
-        } else if (name.includes('eye')) {
+        }
+
+        const cloned = m.clone() as THREE.MeshStandardMaterial;
+        if (name.includes('eye')) {
           cloned.color.setHex(0xcfcac0);
           cloned.roughness = 0.28;
         } else if (name.includes('iris')) {
@@ -653,8 +916,6 @@ export class AthleteModel {
     this.qPitch.setFromAxisAngle(basis.latLocal, pitch);
     this.qRoll.setFromAxisAngle(basis.fwdLocal, roll);
     this.qYaw.setFromAxisAngle(basis.upLocal, yaw);
-    // Outer qPitch acts AFTER inner qRoll so arms first adduct down to sides, then swing cleanly
-    // forward/backward in the character's true sagittal plane (zero sideways flare!).
     this.qOut.copy(basis.rest).multiply(this.qPitch).multiply(this.qRoll).multiply(this.qYaw);
     basis.bone.quaternion.copy(this.qOut);
   }
@@ -663,7 +924,6 @@ export class AthleteModel {
     this.windUniforms.uTime.value = timeSec;
     this.windUniforms.uWind.value = Math.max(0.2, effectiveWindMs);
     const amp = Math.max(0, Math.min(1.2, speedNorm));
-    // Two inertial bounces per stride cycle lagging slightly behind footstrike
     this.windUniforms.uHairBounce.value = amp * Math.sin(Math.PI * 4 * (stridePhase - 0.12));
     this.windUniforms.uHairSway.value = amp * Math.sin(Math.PI * 2 * (stridePhase - 0.18));
   }
@@ -677,19 +937,10 @@ export class AthleteModel {
 
   setHipDrop(dropMeters: number): void {
     if (!this.hipsBone) return;
-    if (this.isFallback) {
-      this.hipsBone.position.set(
-        this.hipsRestPos.x,
-        this.hipsRestPos.y - dropMeters,
-        this.hipsRestPos.z
-      );
-    } else {
-      // Shift hips downward along precomputed character-up axis in parent local space
-      this.hipsBone.position.set(
-        this.hipsRestPos.x,
-        this.hipsRestPos.y - dropMeters,
-        this.hipsRestPos.z
-      );
-    }
+    this.hipsBone.position.set(
+      this.hipsRestPos.x,
+      this.hipsRestPos.y - dropMeters,
+      this.hipsRestPos.z
+    );
   }
 }

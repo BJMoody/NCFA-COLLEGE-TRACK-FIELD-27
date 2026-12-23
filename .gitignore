@@ -1,5 +1,8 @@
 node_modules/
 dist/
 .DS_Store
+.refs/
 public/audio/tts-cache/
 tools/blender/preview_*.png
+tools/blender/aaa/renders/
+

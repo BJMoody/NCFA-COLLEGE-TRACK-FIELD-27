@@ -1,8 +1,15 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { SCHOOLS, SKIN_PALETTE, SPIKE_PALETTE } from '../game/data';
+import { AthleteBuild, SCHOOLS, SKIN_PALETTE, SPIKE_PALETTE } from '../game/data';
 import { PostureName } from '../sim/Recorder';
-import { AthleteModel, HAIR_STYLES, HairStyleId, preloadAthleteGLB } from './AthleteModel';
+import {
+  AthleteModel,
+  HAIR_STYLES,
+  HairStyleId,
+  LodLevel,
+  preloadAllSpikes,
+  preloadAthleteGLB,
+} from './AthleteModel';
 import { ProceduralGait, RunningStyle } from './ProceduralGait';
 import { SPIKE_MODELS, SpikeModelId } from './SpikeTextures';
 
@@ -19,19 +26,23 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
   scene.background = new THREE.Color(0x18202c);
 
   const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.05, 100);
-  camera.position.set(1.2, 1.35, 3.6); // Looking from +Z so +X (forward) points RIGHT
+  camera.position.set(1.2, 1.35, 3.6);
 
   const controls = new OrbitControls(camera, canvas);
   controls.target.set(0, 0.92, 0);
   controls.enableDamping = true;
   controls.update();
 
-  scene.add(new THREE.HemisphereLight(0xdce8ff, 0x3b4438, 1.2));
-  const sun = new THREE.DirectionalLight(0xfff1dc, 2.5);
+  scene.add(new THREE.HemisphereLight(0xdce8ff, 0x3b4438, 1.25));
+  const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
   sun.position.set(3, 5, 4);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   scene.add(sun);
+
+  const rim = new THREE.DirectionalLight(0xaecbff, 0.9);
+  rim.position.set(-3, 3, -3);
+  scene.add(rim);
 
   const grid = new THREE.GridHelper(6, 12, 0x557799, 0x2c3642);
   scene.add(grid);
@@ -48,13 +59,49 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
   floor.receiveShadow = true;
   scene.add(floor);
 
+  // Preload male/female LOD0/1/2 and all 10 3D spike models
+  const [m0, m1, m2, f0, f1, f2] = await Promise.all([
+    preloadAthleteGLB('male', 0),
+    preloadAthleteGLB('male', 1),
+    preloadAthleteGLB('male', 2),
+    preloadAthleteGLB('female', 0),
+    preloadAthleteGLB('female', 1),
+    preloadAthleteGLB('female', 2),
+    preloadAllSpikes(),
+  ]);
+
+  const templates: Record<AthleteBuild, Record<LodLevel, THREE.Group | null>> = {
+    male: { 0: m0, 1: m1, 2: m2 },
+    female: { 0: f0, 1: f1, 2: f2 },
+  };
+
+  let build: AthleteBuild = 'male';
+  let lod: LodLevel = 0;
   let spikeModel: SpikeModelId = 'maxfly2';
   let hairStyle: HairStyleId = 'Hair_CurlyTop';
-  const tpl = await preloadAthleteGLB('male');
-  let model = new AthleteModel(
-    { school: SCHOOLS[0], skinColor: SKIN_PALETTE[0], spikeColor: SPIKE_PALETTE[0], spikeModel, hairStyle, bibNumber: 104 },
-    tpl
-  );
+  let hasHeadband = true;
+  let hasArmSleeve = true;
+
+  const createCurrentModel = () => {
+    const m = new AthleteModel(
+      {
+        school: SCHOOLS[0],
+        skinColor: SKIN_PALETTE[0],
+        spikeColor: SPIKE_PALETTE[0],
+        spikeModel,
+        hairStyle,
+        hasHeadband,
+        hasArmSleeve,
+        bibNumber: 104,
+        initialLod: lod,
+      },
+      templates[build][lod]
+    );
+    m.forceLOD(lod);
+    return m;
+  };
+
+  let model = createCurrentModel();
   scene.add(model.root);
   let gait = new ProceduralGait(model);
 
@@ -69,12 +116,21 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
   const ui = document.createElement('div');
   ui.style.cssText = `
     position:fixed; left:16px; top:16px; z-index:20;
-    background:rgba(8,11,16,.86); color:#f2f5f8; padding:14px 16px;
+    background:rgba(8,11,16,.88); color:#f2f5f8; padding:14px 16px;
     border-left:3px solid #f2c318; font:600 12px/1.45 "Helvetica Neue", Arial, sans-serif;
-    min-width:250px; max-width:290px; border-radius:4px; backdrop-filter:blur(8px);
+    min-width:260px; max-width:300px; border-radius:4px; backdrop-filter:blur(8px);
   `;
   ui.innerHTML = `
     <div style="font-size:14px;font-weight:800;letter-spacing:.06em;margin-bottom:8px;">ATHLETE RIG DEBUG (?debug=athlete)</div>
+    <div style="display:flex;gap:6px;margin-bottom:6px;">
+      <button id="dbg-build-m" style="flex:1;background:#f2c318;color:#080b10;border:none;padding:5px 8px;cursor:pointer;font-weight:900;font-size:11px;">MALE</button>
+      <button id="dbg-build-f" style="flex:1;background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:5px 8px;cursor:pointer;font-weight:900;font-size:11px;">FEMALE</button>
+      <select id="dbg-lod" style="background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:4px 6px;font-weight:800;font-size:11px;">
+        <option value="0">LOD0</option>
+        <option value="1">LOD1</option>
+        <option value="2">LOD2</option>
+      </select>
+    </div>
     <div style="display:flex;gap:6px;margin-bottom:8px;">
       <button id="dbg-style-sprint" style="flex:1;background:#f2c318;color:#080b10;border:none;padding:5px 8px;cursor:pointer;font-weight:900;font-size:11px;">SPRINT</button>
       <button id="dbg-style-dist" style="flex:1;background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:5px 8px;cursor:pointer;font-weight:900;font-size:11px;">DISTANCE</button>
@@ -88,9 +144,9 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
         )
         .join('')}
     </div>
-    <label style="display:block;margin:6px 0;">Spikes:
+    <label style="display:block;margin:6px 0;">Spikes (10 AAA models):
       <select id="dbg-spike" style="width:100%;margin-top:2px;background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:4px;font-weight:700;">
-        ${SPIKE_MODELS.map((m) => `<option value="${m.id}">${m.label}</option>`).join('')}
+        ${SPIKE_MODELS.map((m) => `<option value="${m.id}">${m.label} (${m.pinCount} pins)</option>`).join('')}
       </select>
     </label>
     <label style="display:block;margin:6px 0;">Hair Style:
@@ -98,6 +154,10 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
         ${HAIR_STYLES.map((h) => `<option value="${h}" ${h === 'Hair_CurlyTop' ? 'selected' : ''}>${h.replace('Hair_', '')}</option>`).join('')}
       </select>
     </label>
+    <div style="display:flex;gap:12px;margin:6px 0;font-size:11px;">
+      <label style="cursor:pointer;"><input id="dbg-hb" type="checkbox" checked /> Headband</label>
+      <label style="cursor:pointer;"><input id="dbg-sl" type="checkbox" checked /> Arm Sleeve</label>
+    </div>
     <label style="display:block;margin:6px 0;">Phase φ: <span id="dbg-phi-v">0.25</span>
       <input id="dbg-phi" type="range" min="0" max="1" step="0.01" value="0.25" style="width:100%;" />
     </label>
@@ -110,12 +170,18 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
   document.body.appendChild(ui);
 
   const infoEl = ui.querySelector('#dbg-info')!;
-  infoEl.textContent = [
-    `Fallback mannequin: ${model.isFallback}`,
-    `Facing yaw (deg): ${THREE.MathUtils.radToDeg(model.facingYaw).toFixed(1)}`,
-    `Arm adduct L/R (rad): ${model.leftArmAdductRest.toFixed(2)} / ${model.rightArmAdductRest.toFixed(2)}`,
-    `Bones (${model.boneNames.length}): ${model.boneNames.join(', ')}`,
-  ].join('\n');
+  const updateInfo = () => {
+    const meta = SPIKE_MODELS.find((m) => m.id === model.activeSpikeId);
+    infoEl.textContent = [
+      `Fallback mannequin: ${model.isFallback}`,
+      `Build: ${build.toUpperCase()}  |  LOD: ${lod}`,
+      `Spike: ${meta?.label ?? model.activeSpikeId} (attached: ${model.hasAttachedSpikes})`,
+      `Facing yaw (deg): ${THREE.MathUtils.radToDeg(model.facingYaw).toFixed(1)}`,
+      `Arm adduct L/R: ${model.leftArmAdductRest.toFixed(2)} / ${model.rightArmAdductRest.toFixed(2)}`,
+      `Bones (${model.boneNames.length}): ok`,
+    ].join('\n');
+  };
+  updateInfo();
 
   const applyNow = () => {
     const nowSec = performance.now() * 0.001;
@@ -131,6 +197,39 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
       time: nowSec,
     });
   };
+
+  const respawn = () => {
+    scene.remove(model.root);
+    model = createCurrentModel();
+    scene.add(model.root);
+    gait = new ProceduralGait(model);
+    updateInfo();
+    applyNow();
+  };
+
+  const btnM = ui.querySelector<HTMLButtonElement>('#dbg-build-m')!;
+  const btnF = ui.querySelector<HTMLButtonElement>('#dbg-build-f')!;
+  const syncBuildBtns = () => {
+    btnM.style.background = build === 'male' ? '#f2c318' : '#1c2633';
+    btnM.style.color = build === 'male' ? '#080b10' : '#fff';
+    btnF.style.background = build === 'female' ? '#f2c318' : '#1c2633';
+    btnF.style.color = build === 'female' ? '#080b10' : '#fff';
+  };
+  btnM.addEventListener('click', () => {
+    build = 'male';
+    syncBuildBtns();
+    respawn();
+  });
+  btnF.addEventListener('click', () => {
+    build = 'female';
+    syncBuildBtns();
+    respawn();
+  });
+
+  ui.querySelector<HTMLSelectElement>('#dbg-lod')!.addEventListener('change', (e) => {
+    lod = Number((e.target as HTMLSelectElement).value) as LodLevel;
+    respawn();
+  });
 
   const btnSprint = ui.querySelector<HTMLButtonElement>('#dbg-style-sprint')!;
   const btnDist = ui.querySelector<HTMLButtonElement>('#dbg-style-dist')!;
@@ -165,24 +264,20 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
     });
   });
 
-  const respawn = () => {
-    scene.remove(model.root);
-    model = new AthleteModel(
-      { school: SCHOOLS[0], skinColor: SKIN_PALETTE[0], spikeColor: SPIKE_PALETTE[0], spikeModel, hairStyle, bibNumber: 104 },
-      tpl
-    );
-    scene.add(model.root);
-    gait = new ProceduralGait(model);
-    applyNow();
-  };
-
   ui.querySelector<HTMLSelectElement>('#dbg-spike')!.addEventListener('change', (e) => {
     spikeModel = (e.target as HTMLSelectElement).value as SpikeModelId;
     respawn();
   });
-
   ui.querySelector<HTMLSelectElement>('#dbg-hair')!.addEventListener('change', (e) => {
     hairStyle = (e.target as HTMLSelectElement).value as HairStyleId;
+    respawn();
+  });
+  ui.querySelector<HTMLInputElement>('#dbg-hb')!.addEventListener('change', (e) => {
+    hasHeadband = (e.target as HTMLInputElement).checked;
+    respawn();
+  });
+  ui.querySelector<HTMLInputElement>('#dbg-sl')!.addEventListener('change', (e) => {
+    hasArmSleeve = (e.target as HTMLInputElement).checked;
     respawn();
   });
 

@@ -1,0 +1,300 @@
+{
+  "schema_version": "1.0",
+  "authoring_last_m": {
+    "length": 0.285,
+    "width": 0.1,
+    "status": "estimated_authoring_scale"
+  },
+  "models": [
+    {
+      "id": "maxfly2",
+      "label": "Aero Max Sprint 2",
+      "category": "sprint",
+      "pin_count_per_shoe": 6,
+      "plate_style": "full_aero",
+      "has_pods": true,
+      "source_blend": "tools/blender/aaa/source/spikes/maxfly2.blend",
+      "lods": {
+        "lod0": {
+          "path": "./models/aaa/spikes/maxfly2_lod0.glb",
+          "tris_per_shoe": 5860,
+          "bytes": 426784,
+          "sha256": "7d587b5916358f10346b301519453dcb9567950ebf2348600dbb4b504cf2b94d"
+        },
+        "lod1": {
+          "path": "./models/aaa/spikes/maxfly2_lod1.glb",
+          "tris_per_shoe": 2636,
+          "bytes": 289064,
+          "sha256": "d0f7af01ed53ea0b70d9b654c8a613dcc64cb261d72f8d1701eaf526432fc4be"
+        },
+        "lod2": {
+          "path": "./models/aaa/spikes/maxfly2_lod2.glb",
+          "tris_per_shoe": 1054,
+          "bytes": 209104,
+          "sha256": "250b712de0ab71af82fdbbbaaf0fa38767f8351712eb79a085659023fecec5bc"
+        }
+      }
+    },
+    {
+      "id": "victory2",
+      "label": "Aero Mid Air 2",
+      "category": "mid",
+      "pin_count_per_shoe": 4,
+      "plate_style": "full_aero",
+      "has_pods": true,
+      "source_blend": "tools/blender/aaa/source/spikes/victory2.blend",
+      "lods": {
+        "lod0": {
+          "path": "./models/aaa/spikes/victory2_lod0.glb",
+          "tris_per_shoe": 5732,
+          "bytes": 415892,
+          "sha256": "e926fb4189e7d6377031084e11752f8cd2877f17ebcdf53569db9c8e36d981db"
+        },
+        "lod1": {
+          "path": "./models/aaa/spikes/victory2_lod1.glb",
+          "tris_per_shoe": 2578,
+          "bytes": 281412,
+          "sha256": "c31b33cf6176de6ddcbe5c0892b9300f27a42d56dc728ef46e735969a0e580be"
+        },
+        "lod2": {
+          "path": "./models/aaa/spikes/victory2_lod2.glb",
+          "tris_per_shoe": 1031,
+          "bytes": 206232,
+          "sha256": "89fd9cbbb8d9c3d607ea1d6b13c062896a53bc27beeeed85a16afd305597dd11"
+        }
+      }
+    },
+    {
+      "id": "dragonfly2",
+      "label": "Aero Distance 2 Elite",
+      "category": "distance",
+      "pin_count_per_shoe": 4,
+      "plate_style": "horseshoe",
+      "has_pods": false,
+      "source_blend": "tools/blender/aaa/source/spikes/dragonfly2.blend",
+      "lods": {
+        "lod0": {
+          "path": "./models/aaa/spikes/dragonfly2_lod0.glb",
+          "tris_per_shoe": 5228,
+          "bytes": 386924,
+          "sha256": "a1fabfed17455f618773a800feafa6494a7b47d7c7354b76f8e2db62e7851be2"
+        },
+        "lod1": {
+          "path": "./models/aaa/spikes/dragonfly2_lod1.glb",
+          "tris_per_shoe": 2352,
+          "bytes": 267152,
+          "sha256": "d90b1e30b0050914da4eab575182a4df8bf656875923b11440d3e15679f6a174"
+        },
+        "lod2": {
+          "path": "./models/aaa/spikes/dragonfly2_lod2.glb",
+          "tris_per_shoe": 941,
+          "bytes": 200664,
+          "sha256": "4907f42fdb482803b9a6d6e2dec8aa61dbb86c754b0ac564b06deb611b3128ef"
+        }
+      }
+    },
+    {
+      "id": "sp3",
+      "label": "Tri-Stripe Strung SP3",
+      "category": "sprint",
+      "pin_count_per_shoe": 6,
+      "plate_style": "full_iridescent",
+      "has_pods": false,
+      "source_blend": "tools/blender/aaa/source/spikes/sp3.blend",
+      "lods": {
+        "lod0": {
+          "path": "./models/aaa/spikes/sp3_lod0.glb",
+          "tris_per_shoe": 6892,
+          "bytes": 464652,
+          "sha256": "632238ca8fe0882d0b2b43ebb789c00df507b48a2dc22f4ebf09e9f15407eaa4"
+        },
+        "lod1": {
+          "path": "./models/aaa/spikes/sp3_lod1.glb",
+          "tris_per_shoe": 3100,
+          "bytes": 310696,
+          "sha256": "c115be9b3f65e511cc420472a5e0dfd620f69e89a2f0417dc5cb2926642e214e"
+        },
+        "lod2": {
+          "path": "./models/aaa/spikes/sp3_lod2.glb",
+          "tris_per_shoe": 1240,
+          "bytes": 218884,
+          "sha256": "1ac4946a82b21074a01cf058294d80ea8d91d79a0dc5384765df68e3180ec2b3"
+        }
+      }
+    },
+    {
+      "id": "sp4",
+      "label": "Tri-Stripe Bridge SP4",
+      "category": "sprint",
+      "pin_count_per_shoe": 6,
+      "plate_style": "bridge_cutout",
+      "has_pods": false,
+      "source_blend": "tools/blender/aaa/source/spikes/sp4.blend",
+      "lods": {
+        "lod0": {
+          "path": "./models/aaa/spikes/sp4_lod0.glb",
+          "tris_per_shoe": 6816,
+          "bytes": 461444,
+          "sha256": "96793aa958cfc35c82773471fa48f79eb5870722732f269ec66b3f72b2e7b148"
+        },
+        "lod1": {
+          "path": "./models/aaa/spikes/sp4_lod1.glb",
+          "tris_per_shoe": 3066,
+          "bytes": 309168,
+          "sha256": "2273f626ee38a1341c17a81ce57981a705fa27f720c152ea72d266ce2d50d11b"
+        },
+        "lod2": {
+          "path": "./models/aaa/spikes/sp4_lod2.glb",
+          "tris_per_shoe": 1225,
+          "bytes": 218368,
+          "sha256": "e5729e25a6766d92adeae0c73e52848b2c36cf2e02de7505b1e38d71953f594b"
+        }
+      }
+    },
+    {
+      "id": "ambition",
+      "label": "Tri-Stripe Mid Ambition",
+      "category": "mid",
+      "pin_count_per_shoe": 5,
+      "plate_style": "split_heel",
+      "has_pods": false,
+      "source_blend": "tools/blender/aaa/source/spikes/ambition.blend",
+      "lods": {
+        "lod0": {
+          "path": "./models/aaa/spikes/ambition_lod0.glb",
+          "tris_per_shoe": 6828,
+          "bytes": 459208,
+          "sha256": "0151d2350c3e2588b388e36f8467064db99505824a6507f2fc5fb924ad520477"
+        },
+        "lod1": {
+          "path": "./models/aaa/spikes/ambition_lod1.glb",
+          "tris_per_shoe": 3072,
+          "bytes": 306604,
+          "sha256": "73285bb983de674bcdaee6fb9c1570c41bfa7552e94d5a1ba1e3d978b8d53205"
+        },
+        "lod2": {
+          "path": "./models/aaa/spikes/ambition_lod2.glb",
+          "tris_per_shoe": 1228,
+          "bytes": 216828,
+          "sha256": "faea4d89cf9d0a64c296eb19368e1ab4ba9f48b024b53a318d787eb4c35d5f4d"
+        }
+      }
+    },
+    {
+      "id": "avanti",
+      "label": "Tri-Stripe Rod Avanti",
+      "category": "distance",
+      "pin_count_per_shoe": 6,
+      "plate_style": "lattice_rods",
+      "has_pods": false,
+      "source_blend": "tools/blender/aaa/source/spikes/avanti.blend",
+      "lods": {
+        "lod0": {
+          "path": "./models/aaa/spikes/avanti_lod0.glb",
+          "tris_per_shoe": 6976,
+          "bytes": 473612,
+          "sha256": "7fc43ec8cea8dae7646989f786506b762abae9344827d292d2fc47319caaa8c6"
+        },
+        "lod1": {
+          "path": "./models/aaa/spikes/avanti_lod1.glb",
+          "tris_per_shoe": 3138,
+          "bytes": 317840,
+          "sha256": "84ac433246c947af500a5a95b823d22678534eb14515d6337440211fa31334e3"
+        },
+        "lod2": {
+          "path": "./models/aaa/spikes/avanti_lod2.glb",
+          "tris_per_shoe": 1254,
+          "bytes": 225204,
+          "sha256": "13f7da967541e71641547a7dacde865eebd34f623fb0f2f24d052d44ba4ffa87"
+        }
+      }
+    },
+    {
+      "id": "sdx",
+      "label": "Velocity Carbon SD-X",
+      "category": "sprint",
+      "pin_count_per_shoe": 8,
+      "plate_style": "full_carbon",
+      "has_pods": false,
+      "source_blend": "tools/blender/aaa/source/spikes/sdx.blend",
+      "lods": {
+        "lod0": {
+          "path": "./models/aaa/spikes/sdx_lod0.glb",
+          "tris_per_shoe": 5484,
+          "bytes": 408744,
+          "sha256": "e9ce7c3752ce252621b14d5d7c04cedf1e5a4e6481856163d05f778e257a17bc"
+        },
+        "lod1": {
+          "path": "./models/aaa/spikes/sdx_lod1.glb",
+          "tris_per_shoe": 2466,
+          "bytes": 281868,
+          "sha256": "36944ded6e3484c0c051fa04538621a909f476a32a7c2432a17ebd69b67a1cf5"
+        },
+        "lod2": {
+          "path": "./models/aaa/spikes/sdx_lod2.glb",
+          "tris_per_shoe": 986,
+          "bytes": 208020,
+          "sha256": "51b684bbbe262f021387a0d97387c2cef4206b5d8088d8e5de369c1addbd7c27"
+        }
+      }
+    },
+    {
+      "id": "mdx",
+      "label": "Velocity Carbon MD-X v3",
+      "category": "mid",
+      "pin_count_per_shoe": 6,
+      "plate_style": "carbon_spine",
+      "has_pods": false,
+      "source_blend": "tools/blender/aaa/source/spikes/mdx.blend",
+      "lods": {
+        "lod0": {
+          "path": "./models/aaa/spikes/mdx_lod0.glb",
+          "tris_per_shoe": 5356,
+          "bytes": 397824,
+          "sha256": "f719958b70f701ab11a5e47e30e84b7f58640d7eee6643bcca1019312aae98a7"
+        },
+        "lod1": {
+          "path": "./models/aaa/spikes/mdx_lod1.glb",
+          "tris_per_shoe": 2410,
+          "bytes": 274448,
+          "sha256": "15ce5e290cf2dada71bda5d1aceaa9bc74bf144a5da978a391867f7079674a42"
+        },
+        "lod2": {
+          "path": "./models/aaa/spikes/mdx_lod2.glb",
+          "tris_per_shoe": 964,
+          "bytes": 204336,
+          "sha256": "89b62b2f1f2b0634f45772e452982a648a7005959a3cd1395309079c06fda0cc"
+        }
+      }
+    },
+    {
+      "id": "ldx",
+      "label": "Velocity Carbon LD-X v3",
+      "category": "distance",
+      "pin_count_per_shoe": 4,
+      "plate_style": "window_rim",
+      "has_pods": false,
+      "source_blend": "tools/blender/aaa/source/spikes/ldx.blend",
+      "lods": {
+        "lod0": {
+          "path": "./models/aaa/spikes/ldx_lod0.glb",
+          "tris_per_shoe": 5228,
+          "bytes": 386888,
+          "sha256": "b44e7622ebb41ad498e472152985751ce0581a71d7e382bdae7683a6ea47f9a7"
+        },
+        "lod1": {
+          "path": "./models/aaa/spikes/ldx_lod1.glb",
+          "tris_per_shoe": 2352,
+          "bytes": 267108,
+          "sha256": "c440024ec9e981ca47bc64d192ff44cd27ccffeb8585ee04ab24dae0233238ed"
+        },
+        "lod2": {
+          "path": "./models/aaa/spikes/ldx_lod2.glb",
+          "tris_per_shoe": 940,
+          "bytes": 199584,
+          "sha256": "132655990927f062be481c5f9a4d0b888847623fc87a8a108f36aad53ebbf07c"
+        }
+      }
+    }
+  ]
+}

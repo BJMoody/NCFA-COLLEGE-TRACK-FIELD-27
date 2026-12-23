@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AthleteModel, preloadAthleteGLB } from '../athlete/AthleteModel';
+import { AthleteModel, preloadAllSpikes, preloadAthleteGLB } from '../athlete/AthleteModel';
 import { ProceduralGait } from '../athlete/ProceduralGait';
 import { DISTANCE_SPIKE_IDS, SPRINT_SPIKE_IDS, SpikeModelId } from '../athlete/SpikeTextures';
 import { Announcer } from '../audio/Announcer';
@@ -84,6 +84,7 @@ export class Game {
   private settings: GameSettings = loadSettings();
   private playerPB: number | null = loadPB(loadSettings().eventId);
   private glbTemplate: THREE.Group | null = null;
+  private glbTemplateLod1: THREE.Group | null = null;
   private simSpeed = 1;
 
   private race: Race;
@@ -497,7 +498,13 @@ export class Game {
   };
 
   private async initAssets(): Promise<void> {
-    this.glbTemplate = await preloadAthleteGLB(this.settings.athleteBuild);
+    const [lod0, lod1] = await Promise.all([
+      preloadAthleteGLB(this.settings.athleteBuild, 0),
+      preloadAthleteGLB(this.settings.athleteBuild, 1),
+      preloadAllSpikes(),
+    ]);
+    this.glbTemplate = lod0;
+    this.glbTemplateLod1 = lod1 ?? lod0;
     this.spawnAthletes();
     this.screens.setReady();
   }
@@ -517,6 +524,7 @@ export class Game {
       const spikeModel: SpikeModelId = r.isPlayer
         ? this.settings.spikeModel
         : aiSpikePool[(r.index + this.race.seed) % aiSpikePool.length];
+      const tpl = r.isPlayer ? this.glbTemplate : (this.glbTemplateLod1 ?? this.glbTemplate);
       const model = new AthleteModel(
         {
           school: r.school,
@@ -530,8 +538,9 @@ export class Game {
           buildWidth: r.buildWidth,
           hasHeadband: r.hasHeadband,
           hasArmSleeve: r.hasArmSleeve,
+          initialLod: r.isPlayer ? 0 : 1,
         },
-        this.glbTemplate
+        tpl
       );
       model.root.position.set(r.worldX, 0, r.worldZ);
       model.setWorldHeading(r.heading, r.curveBank);
@@ -574,7 +583,12 @@ export class Game {
     this.applyVenue(this.settings.venueId ?? 'hayward');
     this.applyLighting(this.settings.lighting);
     if (buildChanged) {
-      this.glbTemplate = await preloadAthleteGLB(this.settings.athleteBuild);
+      const [lod0, lod1] = await Promise.all([
+        preloadAthleteGLB(this.settings.athleteBuild, 0),
+        preloadAthleteGLB(this.settings.athleteBuild, 1),
+      ]);
+      this.glbTemplate = lod0;
+      this.glbTemplateLod1 = lod1 ?? lod0;
     }
     this.paused = false;
     this.simSpeed = 1;
@@ -768,6 +782,7 @@ export class Game {
         if (!model || !gait) continue;
         model.root.position.set(r.worldX, 0, r.worldZ);
         model.setWorldHeading(r.heading, r.curveBank);
+        model.updateLOD(this.camera.position.distanceTo(model.root.position));
         const speedMs = this.race.isDistance ? r.distState.v : r.state.v;
         const stridePhase = this.race.isDistance ? r.distState.phase : r.state.phase;
         const speedNorm = this.race.isDistance

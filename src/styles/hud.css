@@ -935,16 +935,16 @@ html, body {
 
 .ea-spikes-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 7px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
 }
 .ea-spike-card {
   pointer-events: auto;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px 10px;
+  gap: 3px;
+  padding: 6px 8px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: #fff;
@@ -959,14 +959,14 @@ html, body {
   background: rgba(242, 195, 24, 0.16);
 }
 .ea-spike-bar {
-  height: 6px;
+  height: 5px;
   width: 100%;
   border-radius: 1px;
 }
 .ea-spike-name {
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 900;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
   white-space: nowrap;
   overflow: hidden;

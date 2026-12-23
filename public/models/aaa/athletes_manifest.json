@@ -1,0 +1,62 @@
+{
+  "schema_version": "1.0",
+  "textures": {
+    "skin_normal": "./textures/aaa/skin/skin_normal.png",
+    "skin_roughness": "./textures/aaa/skin/skin_roughness.png",
+    "apparel_normal": "./textures/aaa/apparel/apparel_normal.png",
+    "apparel_roughness": "./textures/aaa/apparel/apparel_roughness.png",
+    "hair_normal": "./textures/aaa/hair/hair_normal.png"
+  },
+  "athletes": [
+    {
+      "gender": "male",
+      "height_m": 1.86,
+      "bones": 22,
+      "lods": {
+        "lod0": {
+          "path": "./models/aaa/athlete_male_lod0.glb",
+          "body_tris": 34372,
+          "bytes": 2798716,
+          "sha256": "a81ce729f30982a93d6484fef5eb70cf76d3b76ce749c0c98b50a379c3173ce1"
+        },
+        "lod1": {
+          "path": "./models/aaa/athlete_male_lod1.glb",
+          "body_tris": 17186,
+          "bytes": 2215152,
+          "sha256": "cb6069b52902bbe8aa1534a3830966d2881076d0d1dcca8ffba1818f0db6afe9"
+        },
+        "lod2": {
+          "path": "./models/aaa/athlete_male_lod2.glb",
+          "body_tris": 8248,
+          "bytes": 1914240,
+          "sha256": "33d1a44447fafaf9a7d89e8ed58e49f6260574e8f624eb03d2f36956a30caed1"
+        }
+      }
+    },
+    {
+      "gender": "female",
+      "height_m": 1.74,
+      "bones": 22,
+      "lods": {
+        "lod0": {
+          "path": "./models/aaa/athlete_female_lod0.glb",
+          "body_tris": 34308,
+          "bytes": 2792532,
+          "sha256": "e06d2216a8ed6c5e4d5cf3717289b3cf646a0dd24083bfd55f56990bd926af29"
+        },
+        "lod1": {
+          "path": "./models/aaa/athlete_female_lod1.glb",
+          "body_tris": 17154,
+          "bytes": 2209264,
+          "sha256": "3179425bc560995edc75acfac51f6f4e136d79c87ccbfe7f0e35c0607886ecb5"
+        },
+        "lod2": {
+          "path": "./models/aaa/athlete_female_lod2.glb",
+          "body_tris": 8232,
+          "bytes": 1909540,
+          "sha256": "c04b0fd9d6b449526e01790b05894f4e0c586605894039d6247d3b029144e5a7"
+        }
+      }
+    }
+  ]
+}

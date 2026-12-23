@@ -25,11 +25,16 @@ export interface PhotoFinishLabel {
 
 const SPIKE_SWATCHES: Record<SpikeModelId, string> = {
   maxfly2: 'linear-gradient(90deg, #f5f6f8 0%, #18d4e8 50%, #ff4d6d 100%)',
-  dragonfly2: 'linear-gradient(90deg, #ff542e 0%, #ffd23f 55%, #111827 100%)',
   victory2: 'linear-gradient(90deg, #10b981 0%, #0ea5e9 55%, #ffffff 100%)',
-  sp4: 'linear-gradient(90deg, #111827 0%, #e5e7eb 50%, #22c55e 100%)',
-  ambition: 'linear-gradient(90deg, #1d4ed8 0%, #ffffff 50%, #ef4444 100%)',
-  md500: 'linear-gradient(90deg, #6b21a8 0%, #f59e0b 55%, #fef3c7 100%)',
+  dragonfly2: 'linear-gradient(90deg, #ff542e 0%, #ffd23f 55%, #111827 100%)',
+  sp3: 'linear-gradient(90deg, #1b2029 0%, #ff6b1a 55%, #6ee7ff 100%)',
+  sp4: 'linear-gradient(90deg, #111827 0%, #e5e7eb 50%, #d4ff24 100%)',
+  ambition: 'linear-gradient(90deg, #e62e2d 0%, #ffffff 55%, #14161a 100%)',
+  avanti: 'linear-gradient(90deg, #eef2f6 0%, #d9f99d 55%, #10b981 100%)',
+  sdx: 'linear-gradient(90deg, #f8fafc 0%, #dc2626 55%, #111827 100%)',
+  mdx: 'linear-gradient(90deg, #f4f6f9 0%, #1850b8 55%, #d92338 100%)',
+  ldx: 'linear-gradient(90deg, #f8fafc 0%, #7c3aed 55%, #0f172a 100%)',
+  md500: 'linear-gradient(90deg, #f4f6f9 0%, #1850b8 55%, #d92338 100%)',
 };
 
 const KIT_LABELS: Record<string, string> = {
@@ -187,7 +192,7 @@ export class Screens {
                   <button type="button" class="ea-spike-card" data-spike="${m.id}">
                     <span class="ea-spike-bar" style="background:${SPIKE_SWATCHES[m.id]}"></span>
                     <span class="ea-spike-name">${m.label.replace(/\s*\(.*?\)/, '')}</span>
-                    <span class="ea-spike-kind">${m.kind.toUpperCase()}</span>
+                    <span class="ea-spike-kind">${m.kind.toUpperCase()} &bull; ${m.pinCount}P</span>
                   </button>`
                 ).join('')}
               </div>
@@ -302,7 +307,8 @@ export class Screens {
         b.classList.toggle('selected', b.dataset.school === this.draft.schoolId);
       });
       container.querySelectorAll<HTMLButtonElement>('[data-spike]').forEach((b) => {
-        b.classList.toggle('selected', b.dataset.spike === this.draft.spikeModel);
+        const cur = this.draft.spikeModel === 'md500' ? 'mdx' : this.draft.spikeModel;
+        b.classList.toggle('selected', b.dataset.spike === cur);
       });
       container.querySelectorAll<HTMLButtonElement>('[data-lane]').forEach((b) => {
         b.classList.toggle('selected', Number(b.dataset.lane) === this.draft.lane);
