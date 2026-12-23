@@ -143,7 +143,7 @@ export class Game {
       homeSchool.primary,
       homeSchool.secondary
     );
-    this.scene.add(this.crowd.mesh);
+    this.scene.add(this.crowd.group);
 
     this.scene.add(this.athletesGroup);
     this.camDirector = new CameraDirector(this.camera);
@@ -564,7 +564,7 @@ export class Game {
   private applyLighting(preset: LightingPreset): void {
     this.lighting.apply(preset);
     this.stadium.setNightMode(preset === 'night');
-    this.track.setTreesVisible(preset === 'afternoon');
+    this.track.setTreesVisible(preset !== 'night');
   }
 
   private applyVenue(venueId: VenueId): void {
@@ -948,6 +948,58 @@ export class Game {
     void this.replayEndT;
 
     this.gfx.render(this.scene, this.camera);
+    this.recordPerfSample(frameDt);
+  }
+
+  private perfSamples: number[] = [];
+  private perfHudEl: HTMLElement | null = null;
+  private perfHudTimer = 0;
+
+  private recordPerfSample(frameDt: number): void {
+    const ms = frameDt * 1000;
+    if (ms <= 0 || ms > 1000) return;
+    this.perfSamples.push(ms);
+    if (this.perfSamples.length > 120) this.perfSamples.shift();
+
+    this.perfHudTimer += frameDt;
+    if (this.perfHudTimer < 0.25) return;
+    this.perfHudTimer = 0;
+
+    const n = this.perfSamples.length;
+    if (n === 0) return;
+    const sum = this.perfSamples.reduce((a, b) => a + b, 0);
+    const avgMs = sum / n;
+    const avgFps = 1000 / Math.max(0.1, avgMs);
+    const sorted = [...this.perfSamples].sort((a, b) => a - b);
+    const p95FrameMs = sorted[Math.min(n - 1, Math.floor(n * 0.95))];
+    const minFps = 1000 / Math.max(0.1, sorted[n - 1]);
+    const info = this.gfx.renderer.info.render;
+
+    (window as unknown as Record<string, unknown>).__ncfaPerf = {
+      avgFps: Number(avgFps.toFixed(1)),
+      minFps: Number(minFps.toFixed(1)),
+      p95FrameMs: Number(p95FrameMs.toFixed(2)),
+      drawCalls: info.calls,
+      triangles: info.triangles,
+      qualityTier: this.gfx.quality.tier,
+      sampleCount: n,
+    };
+
+    const wantHud = new URLSearchParams(window.location.search).get('perf') === '1';
+    if (wantHud) {
+      if (!this.perfHudEl) {
+        this.perfHudEl = document.createElement('div');
+        this.perfHudEl.style.cssText = `
+          position:fixed; top:10px; right:10px; z-index:999;
+          background:rgba(8,12,18,.86); color:#f2f5f8; padding:6px 10px;
+          border-left:3px solid #22c55e; border-radius:3px;
+          font:700 11px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+          pointer-events:none;
+        `;
+        document.body.appendChild(this.perfHudEl);
+      }
+      this.perfHudEl.textContent = `${avgFps.toFixed(0)} FPS | p95 ${p95FrameMs.toFixed(1)}ms | ${info.calls} dc | ${(info.triangles / 1000).toFixed(0)}k tris`;
+    }
   }
 
   private updateVenueDisplays(): void {

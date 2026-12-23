@@ -115,8 +115,8 @@ export default defineConfig({
   base: './',
   plugins: [neuralTtsPlugin()],
   server: {
-    port: 8080,
-    strictPort: true,
+    port: 5173,
+    strictPort: false,
     host: '127.0.0.1',
   },
   preview: {

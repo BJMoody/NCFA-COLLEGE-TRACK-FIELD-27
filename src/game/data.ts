@@ -132,7 +132,7 @@ export function formatRaceTime(sec: number | null, forceMinutes = false): string
 }
 
 export type Difficulty = 'walkon' | 'varsity' | 'allamerican';
-export type LightingPreset = 'afternoon' | 'night';
+export type LightingPreset = 'afternoon' | 'golden' | 'night';
 export type FalseStartRules = 'casual' | 'strict';
 export type QualityTier = 'high' | 'medium' | 'low';
 

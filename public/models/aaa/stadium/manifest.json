@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.0",
+  "modules": [
+    {
+      "id": "grandstand_bay_lod0",
+      "path": "./models/aaa/stadium/grandstand_bay_lod0.glb",
+      "tris": 640,
+      "bytes": 41596
+    },
+    {
+      "id": "grandstand_bay_lod1",
+      "path": "./models/aaa/stadium/grandstand_bay_lod1.glb",
+      "tris": 180,
+      "bytes": 13816
+    },
+    {
+      "id": "floodlight_tower",
+      "path": "./models/aaa/stadium/floodlight_tower.glb",
+      "tris": 3076,
+      "bytes": 178464
+    },
+    {
+      "id": "scoreboard_truss",
+      "path": "./models/aaa/stadium/scoreboard_truss.glb",
+      "tris": 144,
+      "bytes": 12268
+    },
+    {
+      "id": "photo_finish_booth",
+      "path": "./models/aaa/stadium/photo_finish_booth.glb",
+      "tris": 204,
+      "bytes": 15212
+    },
+    {
+      "id": "hayward_canopy_bay",
+      "path": "./models/aaa/stadium/hayward_canopy_bay.glb",
+      "tris": 1100,
+      "bytes": 60956
+    },
+    {
+      "id": "hayward_tower",
+      "path": "./models/aaa/stadium/hayward_tower.glb",
+      "tris": 4444,
+      "bytes": 236852
+    },
+    {
+      "id": "franklin_brick_bay",
+      "path": "./models/aaa/stadium/franklin_brick_bay.glb",
+      "tris": 120,
+      "bytes": 11696
+    },
+    {
+      "id": "franklin_tower",
+      "path": "./models/aaa/stadium/franklin_tower.glb",
+      "tris": 244,
+      "bytes": 16776
+    },
+    {
+      "id": "sanford_truss_bay",
+      "path": "./models/aaa/stadium/sanford_truss_bay.glb",
+      "tris": 360,
+      "bytes": 20952
+    },
+    {
+      "id": "austin_colonnade_bay",
+      "path": "./models/aaa/stadium/austin_colonnade_bay.glb",
+      "tris": 192,
+      "bytes": 15600
+    },
+    {
+      "id": "austin_tower",
+      "path": "./models/aaa/stadium/austin_tower.glb",
+      "tris": 156,
+      "bytes": 14856
+    }
+  ]
+}

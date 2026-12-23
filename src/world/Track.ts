@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { LANE_WIDTH, NUM_LANES, laneCenterZ } from '../game/data';
 
 export const TRACK_WIDTH = LANE_WIDTH * NUM_LANES; // 9.76 m
@@ -143,98 +144,6 @@ function arcStrip(
   return geo;
 }
 
-function makeTrackSpeckleTexture(maxAniso: number): THREE.CanvasTexture {
-  const size = 1024;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const img = ctx.createImageData(size, size);
-  const d = img.data;
-  let seed = 1337;
-  const rand = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  for (let i = 0; i < size * size; i++) {
-    const g = Math.floor(150 + rand() * 105);
-    const o = i * 4;
-    d[o] = g;
-    d[o + 1] = g;
-    d[o + 2] = g;
-    d[o + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = maxAniso;
-  return tex;
-}
-
-function makeTrackRoughnessTexture(maxAniso: number): THREE.CanvasTexture {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const img = ctx.createImageData(size, size);
-  const d = img.data;
-  let seed = 4242;
-  const rand = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  for (let y = 0; y < size; y++) {
-    // Subtle wear bands matching lane centers for authentic Mondo sunlit sheen
-    const laneWave = Math.sin((y / size) * Math.PI * 16) * 0.5 + 0.5;
-    for (let x = 0; x < size; x++) {
-      const grain = (rand() - 0.5) * 28;
-      const v = Math.max(125, Math.min(242, Math.floor(196 + laneWave * 18 + grain)));
-      const o = (y * size + x) * 4;
-      d[o] = v;
-      d[o + 1] = v;
-      d[o + 2] = v;
-      d[o + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = maxAniso;
-  return tex;
-}
-
-function makeMowedTurfTexture(maxAniso: number): THREE.CanvasTexture {
-  const w = 1024;
-  const h = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
-  const stripeCount = 16;
-  const sw = w / stripeCount;
-  for (let i = 0; i < stripeCount; i++) {
-    ctx.fillStyle = i % 2 === 0 ? '#3f7d3a' : '#4b8a42';
-    ctx.fillRect(i * sw, 0, sw + 1, h);
-  }
-  // Subtle blade grain
-  ctx.fillStyle = 'rgba(20, 45, 16, 0.08)';
-  for (let i = 0; i < 18000; i++) {
-    const x = Math.random() * w;
-    const y = Math.random() * h;
-    ctx.fillRect(x, y, 2, 2);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = maxAniso;
-  return tex;
-}
-
 function makeLabelTexture(text: string, size = 256): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -255,26 +164,39 @@ export class Track {
   readonly group = new THREE.Group();
   readonly trees: THREE.InstancedMesh;
   private readonly trackMat: THREE.MeshStandardMaterial;
+  private readonly blockFallbacks: THREE.Object3D[] = [];
+  private readonly coneFallbacks: THREE.Object3D[] = [];
+  private readonly pitFallback: THREE.Object3D[] = [];
+  private readonly pvFallback: THREE.Object3D[] = [];
+  private readonly gltfLoader = new GLTFLoader();
 
   constructor(maxAniso: number) {
     this.group.name = 'track-complex';
 
     const texLoader = new THREE.TextureLoader();
-    const normalMap = texLoader.load('./textures/track_normal.png');
-    normalMap.wrapS = THREE.RepeatWrapping;
-    normalMap.wrapT = THREE.RepeatWrapping;
-    normalMap.anisotropy = maxAniso;
+    const configureTile = (tex: THREE.Texture, isColor: boolean, repeat = 1) => {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeat, repeat);
+      tex.anisotropy = maxAniso;
+      if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
 
-    const speckle = makeTrackSpeckleTexture(maxAniso);
-    const roughMap = makeTrackRoughnessTexture(maxAniso);
+    const albedoMap = configureTile(texLoader.load('./textures/aaa/track/track_albedo.png'), true, 1);
+    const normalMap = configureTile(texLoader.load('./textures/aaa/track/track_normal.png'), false, 1);
+    const roughMap = configureTile(texLoader.load('./textures/aaa/track/track_roughness.png'), false, 1);
+    const aoMap = configureTile(texLoader.load('./textures/aaa/track/track_ao.png'), false, 1);
 
     this.trackMat = new THREE.MeshStandardMaterial({
-      color: 0xb2402f, // Hawthorne terracotta Mondo rubber
-      map: speckle,
+      color: 0xb2402f, // Venue-tinted neutral-calibrated Mondo WS rubber
+      map: albedoMap,
       normalMap,
-      normalScale: new THREE.Vector2(0.72, 0.72),
+      normalScale: new THREE.Vector2(0.85, 0.85),
       roughnessMap: roughMap,
-      roughness: 0.78,
+      aoMap,
+      aoMapIntensity: 0.65,
+      roughness: 1.0,
       metalness: 0.04,
       side: THREE.DoubleSide,
     });
@@ -296,43 +218,42 @@ export class Track {
     });
 
     const addFlat = (geo: THREE.BufferGeometry, mat: THREE.Material, receive = true) => {
+      if (geo.attributes.uv && !geo.attributes.uv1) {
+        geo.setAttribute('uv1', geo.attributes.uv);
+      }
       const m = new THREE.Mesh(geo, mat);
       m.receiveShadow = receive;
       this.group.add(m);
       return m;
     };
 
-    // 1. Main Mondo Track surfaces (y = 0.0)
-    // Home straight + chute (-10 -> 15.61) + straight (15.61 -> 100) + run-out (100 -> 125)
+    // 1. Main Mondo Track surfaces (y = 0.0) — high-resolution 128-segment curves
     addFlat(rectStrip(-10, 125, 0, TRACK_WIDTH, 0.0), this.trackMat);
-    // Curve 1 (east, center 100, -36.5, a: pi/2 -> -pi/2)
-    addFlat(arcStrip(CURVE1_CX, CURVE_CZ, CURVE_R, CURVE_R + TRACK_WIDTH, Math.PI / 2, -Math.PI / 2, 0.0, 64), this.trackMat);
-    // Back straight (x: 15.61 -> 100, outward from kerb z=-73 toward -Z)
+    addFlat(arcStrip(CURVE1_CX, CURVE_CZ, CURVE_R, CURVE_R + TRACK_WIDTH, Math.PI / 2, -Math.PI / 2, 0.0, 128), this.trackMat);
     addFlat(rectStrip(CURVE2_CX, CURVE1_CX, BACK_Z - TRACK_WIDTH, BACK_Z, 0.0), this.trackMat);
-    // Curve 2 (west, center 15.61, -36.5, a: -pi/2 -> -3pi/2)
-    addFlat(arcStrip(CURVE2_CX, CURVE_CZ, CURVE_R, CURVE_R + TRACK_WIDTH, -Math.PI / 2, -Math.PI * 1.5, 0.0, 64), this.trackMat);
+    addFlat(arcStrip(CURVE2_CX, CURVE_CZ, CURVE_R, CURVE_R + TRACK_WIDTH, -Math.PI / 2, -Math.PI * 1.5, 0.0, 128), this.trackMat);
 
     // 2. Concrete apron (outside lane 8 and 1m inside kerb)
     addFlat(rectStrip(-12, 127, TRACK_WIDTH, 12.5, -0.005), apronMat);
     addFlat(rectStrip(-12, 127, -1.2, 0, -0.005), apronMat);
-    addFlat(arcStrip(CURVE1_CX, CURVE_CZ, CURVE_R + TRACK_WIDTH, CURVE_R + TRACK_WIDTH + 2.74, Math.PI / 2, -Math.PI / 2, -0.005, 64), apronMat);
-    addFlat(arcStrip(CURVE1_CX, CURVE_CZ, CURVE_R - 1.2, CURVE_R, Math.PI / 2, -Math.PI / 2, -0.005, 64), apronMat);
+    addFlat(arcStrip(CURVE1_CX, CURVE_CZ, CURVE_R + TRACK_WIDTH, CURVE_R + TRACK_WIDTH + 2.74, Math.PI / 2, -Math.PI / 2, -0.005, 128), apronMat);
+    addFlat(arcStrip(CURVE1_CX, CURVE_CZ, CURVE_R - 1.2, CURVE_R, Math.PI / 2, -Math.PI / 2, -0.005, 128), apronMat);
     addFlat(rectStrip(CURVE2_CX, CURVE1_CX, BACK_Z - TRACK_WIDTH - 2.74, BACK_Z - TRACK_WIDTH, -0.005), apronMat);
     addFlat(rectStrip(CURVE2_CX, CURVE1_CX, BACK_Z, BACK_Z + 1.2, -0.005), apronMat);
-    addFlat(arcStrip(CURVE2_CX, CURVE_CZ, CURVE_R + TRACK_WIDTH, CURVE_R + TRACK_WIDTH + 2.74, -Math.PI / 2, -Math.PI * 1.5, -0.005, 64), apronMat);
-    addFlat(arcStrip(CURVE2_CX, CURVE_CZ, CURVE_R - 1.2, CURVE_R, -Math.PI / 2, -Math.PI * 1.5, -0.005, 64), apronMat);
+    addFlat(arcStrip(CURVE2_CX, CURVE_CZ, CURVE_R + TRACK_WIDTH, CURVE_R + TRACK_WIDTH + 2.74, -Math.PI / 2, -Math.PI * 1.5, -0.005, 128), apronMat);
+    addFlat(arcStrip(CURVE2_CX, CURVE_CZ, CURVE_R - 1.2, CURVE_R, -Math.PI / 2, -Math.PI * 1.5, -0.005, 128), apronMat);
 
-    // 3. Lane lines (0.05m wide mesh strips at y=0.003)
+    // 3. Lane lines (0.05m wide mesh strips at y=0.003) — 96-segment curves
     const lw = 0.05;
     for (let i = 0; i <= NUM_LANES; i++) {
       const z = i * LANE_WIDTH;
       addFlat(rectStrip(-10, 125, z - lw / 2, z + lw / 2, 0.003), lineMat, false);
 
       const r = CURVE_R + i * LANE_WIDTH;
-      addFlat(arcStrip(CURVE1_CX, CURVE_CZ, r - lw / 2, r + lw / 2, Math.PI / 2, -Math.PI / 2, 0.003, 56), lineMat, false);
+      addFlat(arcStrip(CURVE1_CX, CURVE_CZ, r - lw / 2, r + lw / 2, Math.PI / 2, -Math.PI / 2, 0.003, 96), lineMat, false);
       const bz = BACK_Z - i * LANE_WIDTH;
       addFlat(rectStrip(CURVE2_CX, CURVE1_CX, bz - lw / 2, bz + lw / 2, 0.003), lineMat, false);
-      addFlat(arcStrip(CURVE2_CX, CURVE_CZ, r - lw / 2, r + lw / 2, -Math.PI / 2, -Math.PI * 1.5, 0.003, 56), lineMat, false);
+      addFlat(arcStrip(CURVE2_CX, CURVE_CZ, r - lw / 2, r + lw / 2, -Math.PI / 2, -Math.PI * 1.5, 0.003, 96), lineMat, false);
     }
 
     // Start line (x=0) & Finish line (x=100)
@@ -415,6 +336,7 @@ export class Track {
       const cone = new THREE.Mesh(coneGeo, coneMat);
       cone.position.set(pt.x, 0.14, pt.z);
       cone.castShadow = true;
+      this.coneFallbacks.push(cone);
       this.group.add(cone);
     }
     for (let i = 0; i < 4; i++) {
@@ -422,6 +344,7 @@ export class Track {
       const cone = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 12), coneMat);
       cone.position.set(pt.x, 0.21, pt.z);
       cone.castShadow = true;
+      this.coneFallbacks.push(cone);
       this.group.add(cone);
     }
 
@@ -525,6 +448,100 @@ export class Track {
     }
     this.trees.instanceMatrix.needsUpdate = true;
     this.group.add(this.trees);
+
+    // 10. Load modular AAA GLB track & field props asynchronously
+    void this.loadModularProps();
+  }
+
+  private enableShadows(obj: THREE.Object3D): void {
+    obj.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+  }
+
+  private async loadModularProps(): Promise<void> {
+    const loadOne = (file: string) =>
+      this.gltfLoader
+        .loadAsync(`./models/aaa/track/${file}`)
+        .then((g) => g.scene)
+        .catch(() => null);
+
+    const [block, speaker, cone, waterJump, ljPit, pvVenue, throwCage] = await Promise.all([
+      loadOne('starting_block.glb'),
+      loadOne('lane_speaker.glb'),
+      loadOne('break_cone.glb'),
+      loadOne('water_jump.glb'),
+      loadOne('long_jump_pit.glb'),
+      loadOne('pole_vault_venue.glb'),
+      loadOne('throwing_cage.glb'),
+    ]);
+
+    if (block) {
+      for (const f of this.blockFallbacks) f.visible = false;
+      for (let lane = 1; lane <= NUM_LANES; lane++) {
+        const c = block.clone(true);
+        c.position.set(-0.55, 0.0, laneCenterZ(lane));
+        this.enableShadows(c);
+        this.group.add(c);
+      }
+    }
+    if (speaker) {
+      for (let lane = 1; lane <= NUM_LANES; lane++) {
+        const c = speaker.clone(true);
+        c.position.set(-1.18, 0.0, laneCenterZ(lane));
+        this.enableShadows(c);
+        this.group.add(c);
+      }
+    }
+    if (cone) {
+      for (const f of this.coneFallbacks) f.visible = false;
+      for (let i = 0; i <= 6; i++) {
+        const pt = ovalPoint(BREAKLINE_COURSE - 18 + i * 3, 0.72);
+        const c = cone.clone(true);
+        c.position.set(pt.x, 0.0, pt.z);
+        this.enableShadows(c);
+        this.group.add(c);
+      }
+      for (let i = 0; i < 4; i++) {
+        const pt = ovalPoint(BREAKLINE_COURSE + i * 1.4, 8.65);
+        const c = cone.clone(true);
+        c.scale.setScalar(1.3);
+        c.position.set(pt.x, 0.0, pt.z);
+        this.enableShadows(c);
+        this.group.add(c);
+      }
+    }
+    if (waterJump) {
+      const c = waterJump.clone(true);
+      c.position.set(22.0, 0.0, -68.2);
+      c.rotation.y = Math.PI;
+      this.enableShadows(c);
+      this.group.add(c);
+    }
+    if (ljPit) {
+      for (const f of this.pitFallback) f.visible = false;
+      const c = ljPit.clone(true);
+      c.position.set(67.0, 0.0, -61.0);
+      this.enableShadows(c);
+      this.group.add(c);
+    }
+    if (pvVenue) {
+      for (const f of this.pvFallback) f.visible = false;
+      const c = pvVenue.clone(true);
+      c.position.set(65.0, 0.0, -18.0);
+      this.enableShadows(c);
+      this.group.add(c);
+    }
+    if (throwCage) {
+      const c = throwCage.clone(true);
+      c.position.set(92.0, 0.0, -36.5);
+      c.rotation.y = Math.PI; // open toward -X infield
+      this.enableShadows(c);
+      this.group.add(c);
+    }
   }
 
   private buildStartingBlocks(): void {
@@ -575,23 +592,35 @@ export class Track {
       spkGrille.rotation.x = -0.28;
       bg.add(spkGrille);
 
+      this.blockFallbacks.push(bg);
       this.group.add(bg);
     }
   }
 
   private buildInfield(maxAniso: number, texLoader: THREE.TextureLoader): void {
-    const mowedTex = makeMowedTurfTexture(maxAniso);
-    const turfDetail = texLoader.load('./textures/turf_albedo.png');
-    turfDetail.wrapS = THREE.RepeatWrapping;
-    turfDetail.wrapT = THREE.RepeatWrapping;
-    turfDetail.repeat.set(6, 4);
-    turfDetail.colorSpace = THREE.SRGBColorSpace;
-    turfDetail.anisotropy = maxAniso;
+    const mowedTex = texLoader.load('./textures/aaa/track/turf_albedo.png');
+    mowedTex.wrapS = THREE.RepeatWrapping;
+    mowedTex.wrapT = THREE.RepeatWrapping;
+    mowedTex.colorSpace = THREE.SRGBColorSpace;
+    mowedTex.anisotropy = maxAniso;
+
+    const turfNormal = texLoader.load('./textures/aaa/track/turf_normal.png');
+    turfNormal.wrapS = THREE.RepeatWrapping;
+    turfNormal.wrapT = THREE.RepeatWrapping;
+    turfNormal.anisotropy = maxAniso;
+
+    const turfRough = texLoader.load('./textures/aaa/track/turf_roughness.png');
+    turfRough.wrapS = THREE.RepeatWrapping;
+    turfRough.wrapT = THREE.RepeatWrapping;
+    turfRough.anisotropy = maxAniso;
 
     const infieldMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: mowedTex,
-      roughness: 0.94,
+      normalMap: turfNormal,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: turfRough,
+      roughness: 1.0,
       metalness: 0.0,
       side: THREE.DoubleSide,
     });
@@ -620,20 +649,6 @@ export class Track {
     infield.receiveShadow = true;
     this.group.add(infield);
 
-    // Subtle second turf texture overlay for fine grass detail
-    const detailMat = new THREE.MeshStandardMaterial({
-      map: turfDetail,
-      transparent: true,
-      opacity: 0.18,
-      roughness: 0.95,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const detailMesh = new THREE.Mesh(infieldGeo, detailMat);
-    detailMesh.position.y = -0.006;
-    detailMesh.receiveShadow = true;
-    this.group.add(detailMesh);
-
     // Decorative field events inside infield
     const sandMat = new THREE.MeshStandardMaterial({ color: 0xd9c298, roughness: 0.96 });
     const runwayMat = new THREE.MeshStandardMaterial({ color: 0xb2402f, roughness: 0.88 });
@@ -649,6 +664,7 @@ export class Track {
     const ljPit = new THREE.Mesh(new THREE.BoxGeometry(9, 0.04, 3.2), sandMat);
     ljPit.position.set(67, 0.01, -61);
     ljPit.receiveShadow = true;
+    this.pitFallback.push(ljPit);
     this.group.add(ljPit);
 
     // Pole vault runway + landing mat
@@ -661,6 +677,7 @@ export class Track {
     pvMat.position.set(65, 0.35, -18);
     pvMat.castShadow = true;
     pvMat.receiveShadow = true;
+    this.pvFallback.push(pvMat);
     this.group.add(pvMat);
 
     // Shot put circle + sector lines

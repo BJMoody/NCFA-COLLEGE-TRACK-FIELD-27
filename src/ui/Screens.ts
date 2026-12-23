@@ -99,6 +99,7 @@ export class Screens {
 
           <div class="ea-light-toggle" role="group" aria-label="Lighting preset">
             <button type="button" class="ea-seg-btn" data-light="afternoon">AFTERNOON</button>
+            <button type="button" class="ea-seg-btn" data-light="golden">GOLDEN HOUR</button>
             <button type="button" class="ea-seg-btn" data-light="night">NIGHT FINALS</button>
           </div>
         </header>

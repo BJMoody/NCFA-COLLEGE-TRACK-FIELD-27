@@ -109,6 +109,33 @@ export class Lighting {
       this.gfx.setExposure(0.9);
       this.gfx.setBloom(0.18, 1.05, 0.4);
       this.bakeEnvironment();
+    } else if (preset === 'golden') {
+      // Golden Hour championship finals (low warm sun, long dramatic shadows, cool sky fill)
+      this.keyDir.set(-0.78, 0.19, 0.59).normalize();
+      u['turbidity'].value = 6.8;
+      u['rayleigh'].value = 2.6;
+      u['mieCoefficient'].value = 0.011;
+      u['mieDirectionalG'].value = 0.86;
+      u['sunPosition'].value.copy(this.keyDir);
+
+      this.sky.visible = true;
+      this.stars.visible = false;
+      this.scene.background = new THREE.Color(0xdc9966);
+      this.scene.fog = new THREE.Fog(0xd8a17a, 180, 760);
+
+      this.keyLight.color.setHex(0xffb46a);
+      this.keyLight.intensity = 3.2;
+      this.fillLight.color.setHex(0x6e92cc);
+      this.fillLight.position.set(120, 48, -110);
+      this.fillLight.intensity = 0.85;
+      this.hemiLight.color.setHex(0xffc99e);
+      this.hemiLight.groundColor.setHex(0x2f3b32);
+      this.hemiLight.intensity = 0.48;
+      this.scene.environmentIntensity = 0.82;
+
+      this.gfx.setExposure(0.94);
+      this.gfx.setBloom(0.28, 0.96, 0.48);
+      this.bakeEnvironment();
     } else {
       // Night meet under stadium floodlights
       this.keyDir.set(0.2, 0.9, 0.45).normalize();

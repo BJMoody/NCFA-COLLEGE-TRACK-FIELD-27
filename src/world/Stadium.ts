@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VenueId, VENUES } from '../game/data';
 import { BACK_Z, CURVE1_CX, CURVE2_CX, CURVE_CZ, CURVE_R } from './Track';
 
@@ -38,16 +39,70 @@ export class Stadium {
   private readonly clockTex: THREE.CanvasTexture;
 
   private readonly flashSprites: THREE.Sprite[] = [];
+  private readonly poleFallbacks: THREE.Object3D[] = [];
+  private readonly sbFallback: THREE.Object3D[] = [];
+  private readonly pfFallback: THREE.Object3D[] = [];
+  private readonly hayTowerFallback: THREE.Object3D[] = [];
+  private readonly frTowerFallback: THREE.Object3D[] = [];
+  private readonly ausTowerFallback: THREE.Object3D[] = [];
+  private readonly gltfLoader = new GLTFLoader();
   private currentVenue: VenueId = 'hayward';
 
   constructor() {
     this.group.name = 'ncfa-stadium';
 
-    this.wallMat = new THREE.MeshStandardMaterial({ color: 0x767a7e, roughness: 0.92 });
+    const texLoader = new THREE.TextureLoader();
+    const loadPbr = (name: string, repeatX = 1, repeatY = 1) => {
+      const prep = (t: THREE.Texture, srgb: boolean) => {
+        t.wrapS = THREE.RepeatWrapping;
+        t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(repeatX, repeatY);
+        t.anisotropy = 8;
+        if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+        return t;
+      };
+      return {
+        map: prep(texLoader.load(`./textures/aaa/stadium/${name}_albedo.png`), true),
+        normalMap: prep(texLoader.load(`./textures/aaa/stadium/${name}_normal.png`), false),
+        roughnessMap: prep(texLoader.load(`./textures/aaa/stadium/${name}_roughness.png`), false),
+      };
+    };
+
+    const concPbr = loadPbr('concrete', 4, 2);
+    const brickPbr = loadPbr('brick', 6, 3);
+    const timberPbr = loadPbr('timber', 3, 2);
+    const limePbr = loadPbr('limestone', 4, 2);
+    const steelPbr = loadPbr('steel', 2, 2);
+
+    this.wallMat = new THREE.MeshStandardMaterial({
+      color: 0x9aa0a6,
+      map: concPbr.map,
+      normalMap: concPbr.normalMap,
+      roughnessMap: concPbr.roughnessMap,
+      roughness: 1.0,
+    });
     this.fasciaMat = new THREE.MeshStandardMaterial({ color: 0x0b5d3b, roughness: 0.7 });
-    const timberMat = new THREE.MeshStandardMaterial({ color: 0xb07a45, roughness: 0.55 });
-    const brickMat = new THREE.MeshStandardMaterial({ color: 0x7e2f24, roughness: 0.9 });
-    const limestoneMat = new THREE.MeshStandardMaterial({ color: 0xd9cfb8, roughness: 0.85 });
+    const timberMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: timberPbr.map,
+      normalMap: timberPbr.normalMap,
+      roughnessMap: timberPbr.roughnessMap,
+      roughness: 1.0,
+    });
+    const brickMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: brickPbr.map,
+      normalMap: brickPbr.normalMap,
+      roughnessMap: brickPbr.roughnessMap,
+      roughness: 1.0,
+    });
+    const limestoneMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: limePbr.map,
+      normalMap: limePbr.normalMap,
+      roughnessMap: limePbr.roughnessMap,
+      roughness: 1.0,
+    });
     const crimsonMat = new THREE.MeshStandardMaterial({ color: 0x9b1322, roughness: 0.62 });
     const orangeMat = new THREE.MeshStandardMaterial({ color: 0xc2561a, roughness: 0.58 });
     const roofMat = new THREE.MeshPhysicalMaterial({
@@ -69,7 +124,14 @@ export class Stadium {
       transparent: true,
       opacity: 0.78,
     });
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0x2e333a, metalness: 0.78, roughness: 0.35 });
+    const steelMat = new THREE.MeshStandardMaterial({
+      color: 0x8b939e,
+      map: steelPbr.map,
+      normalMap: steelPbr.normalMap,
+      roughnessMap: steelPbr.roughnessMap,
+      metalness: 0.82,
+      roughness: 0.85,
+    });
     const whiteSteelMat = new THREE.MeshStandardMaterial({ color: 0xe8ecf2, metalness: 0.5, roughness: 0.35 });
     const bermMat = new THREE.MeshStandardMaterial({ color: 0x3a6f35, roughness: 0.98, side: THREE.DoubleSide });
 
@@ -303,6 +365,7 @@ export class Stadium {
     this.nightAccents.push(crownGlow);
     hTower.add(crownGlow);
     hayward.add(hTower);
+    this.hayTowerFallback.push(hTower);
     this.venueGroups.set('hayward', hayward);
     this.group.add(hayward);
 
@@ -356,6 +419,7 @@ export class Stadium {
     fCap.rotation.y = Math.PI / 4;
     fTower.add(fCap);
     franklin.add(fTower);
+    this.frTowerFallback.push(fTower);
     this.venueGroups.set('franklin', franklin);
     this.group.add(franklin);
 
@@ -407,6 +471,7 @@ export class Stadium {
     aTop.position.y = 50;
     aTower.add(aTop);
     austin.add(aTower);
+    this.ausTowerFallback.push(aTower);
     this.venueGroups.set('austin', austin);
     this.group.add(austin);
 
@@ -426,6 +491,7 @@ export class Stadium {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.78, 38, 10), steelMat);
       pole.position.set(lx, 19, lz);
       pole.castShadow = true;
+      this.poleFallbacks.push(pole);
       this.group.add(pole);
 
       const bank = new THREE.Mesh(new THREE.BoxGeometry(9.5, 3.4, 0.85), bankMat.clone());
@@ -520,6 +586,7 @@ export class Stadium {
 
     const vbFrame = new THREE.Mesh(new THREE.BoxGeometry(1.4, 13.5, 27.6), steelMat);
     vbFrame.position.set(150.7, 14, -36.5);
+    this.sbFallback.push(vbFrame);
     this.group.add(vbFrame);
     const vbScreen = new THREE.Mesh(
       new THREE.PlaneGeometry(26, 12),
@@ -531,6 +598,7 @@ export class Stadium {
     for (const dz of [-9, 9]) {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(1.2, 8, 1.2), steelMat);
       leg.position.set(150.7, 4, -36.5 + dz);
+      this.sbFallback.push(leg);
       this.group.add(leg);
     }
 
@@ -563,6 +631,7 @@ export class Stadium {
     const pfCam = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.42, 0.9), new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.4, metalness: 0.5 }));
     pfCam.position.set(0, 3.4, -0.1);
     pfStand.add(pfCam);
+    this.pfFallback.push(pfStand);
     this.group.add(pfStand);
 
     const flashSpots: [number, number, number][] = [
@@ -596,6 +665,134 @@ export class Stadium {
     this.setNightMode(false);
     this.updateClock('0.00');
     this.updateVideoBoard('NCFA 100M FINAL', '0.00', []);
+    void this.loadModularStadiumGLBs(lightCorners, standStartX, standLen);
+  }
+
+  private async loadModularStadiumGLBs(
+    lightCorners: [number, number][],
+    standStartX: number,
+    standLen: number
+  ): Promise<void> {
+    const loadOne = (file: string) =>
+      this.gltfLoader
+        .loadAsync(`./models/aaa/stadium/${file}`)
+        .then((g) => g.scene)
+        .catch(() => null);
+
+    const [
+      tower,
+      sbTruss,
+      pfBooth,
+      hayBay,
+      hayTower,
+      frBay,
+      frTower,
+      sanBay,
+      ausBay,
+      ausTower,
+    ] = await Promise.all([
+      loadOne('floodlight_tower.glb'),
+      loadOne('scoreboard_truss.glb'),
+      loadOne('photo_finish_booth.glb'),
+      loadOne('hayward_canopy_bay.glb'),
+      loadOne('hayward_tower.glb'),
+      loadOne('franklin_brick_bay.glb'),
+      loadOne('franklin_tower.glb'),
+      loadOne('sanford_truss_bay.glb'),
+      loadOne('austin_colonnade_bay.glb'),
+      loadOne('austin_tower.glb'),
+    ]);
+
+    const addShadows = (obj: THREE.Object3D) => {
+      obj.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) {
+          o.castShadow = true;
+          o.receiveShadow = true;
+        }
+      });
+    };
+
+    if (tower) {
+      for (const f of this.poleFallbacks) f.visible = false;
+      for (const [lx, lz] of lightCorners) {
+        const t = tower.clone(true);
+        t.position.set(lx, 0, lz);
+        t.lookAt(55, 0, -25);
+        addShadows(t);
+        this.group.add(t);
+      }
+    }
+    if (sbTruss) {
+      for (const f of this.sbFallback) f.visible = false;
+      sbTruss.position.set(150.7, 0, -36.5);
+      sbTruss.rotation.y = -Math.PI / 2;
+      addShadows(sbTruss);
+      this.group.add(sbTruss);
+    }
+    if (pfBooth) {
+      for (const f of this.pfFallback) f.visible = false;
+      pfBooth.position.set(100, 0, 13.5);
+      addShadows(pfBooth);
+      this.group.add(pfBooth);
+    }
+
+    const hayGrp = this.venueGroups.get('hayward');
+    if (hayGrp && hayBay) {
+      for (let x = standStartX + 5; x < standStartX + standLen; x += 10) {
+        const b = hayBay.clone(true);
+        b.position.set(x, 0, 25.0);
+        addShadows(b);
+        hayGrp.add(b);
+      }
+    }
+    if (hayGrp && hayTower) {
+      for (const f of this.hayTowerFallback) f.visible = false;
+      hayTower.position.set(135, 0, -100);
+      addShadows(hayTower);
+      hayGrp.add(hayTower);
+    }
+
+    const frGrp = this.venueGroups.get('franklin');
+    if (frGrp && frBay) {
+      for (let x = standStartX + 5; x < standStartX + standLen; x += 10) {
+        const b = frBay.clone(true);
+        b.position.set(x, 0, 38.2);
+        addShadows(b);
+        frGrp.add(b);
+      }
+    }
+    if (frGrp && frTower) {
+      for (const f of this.frTowerFallback) f.visible = false;
+      frTower.position.set(135, 0, -100);
+      addShadows(frTower);
+      frGrp.add(frTower);
+    }
+
+    const sanGrp = this.venueGroups.get('sanford');
+    if (sanGrp && sanBay) {
+      for (let x = standStartX + 5; x < standStartX + standLen; x += 10) {
+        const b = sanBay.clone(true);
+        b.position.set(x, 0, 26.5);
+        addShadows(b);
+        sanGrp.add(b);
+      }
+    }
+
+    const ausGrp = this.venueGroups.get('austin');
+    if (ausGrp && ausBay) {
+      for (let x = standStartX + 5; x < standStartX + standLen; x += 10) {
+        const b = ausBay.clone(true);
+        b.position.set(x, 0, 26.0);
+        addShadows(b);
+        ausGrp.add(b);
+      }
+    }
+    if (ausGrp && ausTower) {
+      for (const f of this.ausTowerFallback) f.visible = false;
+      ausTower.position.set(135, 0, -100);
+      addShadows(ausTower);
+      ausGrp.add(ausTower);
+    }
   }
 
   private makeHaloTexture(): THREE.CanvasTexture {

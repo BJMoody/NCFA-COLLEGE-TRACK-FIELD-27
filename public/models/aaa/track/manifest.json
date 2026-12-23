@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "props": [
+    {
+      "id": "starting_block",
+      "path": "./models/aaa/track/starting_block.glb",
+      "tris": 1204,
+      "bytes": 85536
+    },
+    {
+      "id": "lane_speaker",
+      "path": "./models/aaa/track/lane_speaker.glb",
+      "tris": 480,
+      "bytes": 35780
+    },
+    {
+      "id": "break_cone",
+      "path": "./models/aaa/track/break_cone.glb",
+      "tris": 244,
+      "bytes": 15672
+    },
+    {
+      "id": "water_jump",
+      "path": "./models/aaa/track/water_jump.glb",
+      "tris": 1692,
+      "bytes": 124172
+    },
+    {
+      "id": "long_jump_pit",
+      "path": "./models/aaa/track/long_jump_pit.glb",
+      "tris": 1128,
+      "bytes": 60980
+    },
+    {
+      "id": "pole_vault_venue",
+      "path": "./models/aaa/track/pole_vault_venue.glb",
+      "tris": 700,
+      "bytes": 50444
+    },
+    {
+      "id": "throwing_cage",
+      "path": "./models/aaa/track/throwing_cage.glb",
+      "tris": 1368,
+      "bytes": 83540
+    }
+  ]
+}

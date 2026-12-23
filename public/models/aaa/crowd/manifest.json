@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "archetypes": 16,
+  "lods": {
+    "lod0": {
+      "path": "./models/aaa/crowd/spectators_lod0.glb",
+      "total_tris": 13168,
+      "avg_tris": 823,
+      "bytes": 429912
+    },
+    "lod1": {
+      "path": "./models/aaa/crowd/spectators_lod1.glb",
+      "total_tris": 4938,
+      "avg_tris": 309,
+      "bytes": 226088
+    }
+  }
+}
