@@ -127,6 +127,8 @@ export class Renderer {
   }
 
   render(scene: THREE.Scene, camera: THREE.Camera): void {
+    this.renderer.info.autoReset = false;
+    this.renderer.info.reset();
     if (this.composer) {
       this.composer.render();
     } else {

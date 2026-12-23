@@ -990,8 +990,8 @@ export class Game {
       if (!this.perfHudEl) {
         this.perfHudEl = document.createElement('div');
         this.perfHudEl.style.cssText = `
-          position:fixed; top:10px; right:10px; z-index:999;
-          background:rgba(8,12,18,.86); color:#f2f5f8; padding:6px 10px;
+          position:fixed; bottom:12px; left:12px; z-index:999;
+          background:rgba(8,12,18,.88); color:#f2f5f8; padding:6px 10px;
           border-left:3px solid #22c55e; border-radius:3px;
           font:700 11px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
           pointer-events:none;

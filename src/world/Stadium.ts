@@ -740,7 +740,9 @@ export class Stadium {
     if (hayGrp && hayBay) {
       for (let x = standStartX + 5; x < standStartX + standLen; x += 10) {
         const b = hayBay.clone(true);
+        // Rotate PI so rear columns stand at back wall (z=+37.5) and canopy cantilevers forward toward the track!
         b.position.set(x, 0, 25.0);
+        b.rotation.y = Math.PI;
         addShadows(b);
         hayGrp.add(b);
       }
@@ -757,6 +759,7 @@ export class Stadium {
       for (let x = standStartX + 5; x < standStartX + standLen; x += 10) {
         const b = frBay.clone(true);
         b.position.set(x, 0, 38.2);
+        b.rotation.y = Math.PI;
         addShadows(b);
         frGrp.add(b);
       }
@@ -773,6 +776,7 @@ export class Stadium {
       for (let x = standStartX + 5; x < standStartX + standLen; x += 10) {
         const b = sanBay.clone(true);
         b.position.set(x, 0, 26.5);
+        b.rotation.y = Math.PI;
         addShadows(b);
         sanGrp.add(b);
       }
@@ -783,6 +787,7 @@ export class Stadium {
       for (let x = standStartX + 5; x < standStartX + standLen; x += 10) {
         const b = ausBay.clone(true);
         b.position.set(x, 0, 26.0);
+        b.rotation.y = Math.PI;
         addShadows(b);
         ausGrp.add(b);
       }

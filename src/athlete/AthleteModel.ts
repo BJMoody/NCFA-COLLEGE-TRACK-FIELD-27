@@ -727,6 +727,8 @@ export class AthleteModel {
               shader.vertexShader.replace(
                 '#include <begin_vertex>',
                 `#include <begin_vertex>
+                // Slight outward bias on crown hair prevents scalp z-fighting/poke-through across all LODs
+                transformed += objectNormal * 0.0045;
                 float backDrop = clamp((-position.z - 0.045) / 0.14, 0.0, 1.0);
                 float crownLift = clamp((position.y - 1.79) / 0.12, 0.0, 1.0);
                 float flutter = sin(uTime * 19.0 + position.x * 40.0 + position.z * 35.0);
