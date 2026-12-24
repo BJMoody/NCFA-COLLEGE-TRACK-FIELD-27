@@ -206,7 +206,10 @@ export class AthleteModel {
     uWind: { value: 1.0 },
     uHairBounce: { value: 0 },
     uHairSway: { value: 0 },
+    uSweat: { value: 0 },
   };
+  private readonly ownedMaterials: THREE.Material[] = [];
+  private readonly ownedTextures: THREE.Texture[] = [];
 
   private readonly qPitch = new THREE.Quaternion();
   private readonly qRoll = new THREE.Quaternion();
@@ -575,20 +578,35 @@ export class AthleteModel {
           });
         }
         if (name.includes('skin')) {
-          return new THREE.MeshPhysicalMaterial({
+          const skinMat = new THREE.MeshPhysicalMaterial({
             name: m.name,
             map: orig.map ?? null,
             normalMap: orig.normalMap ?? null,
-            normalScale: new THREE.Vector2(0.10, 0.10),
+            normalScale: new THREE.Vector2(0.11, 0.11),
             roughnessMap: orig.roughnessMap ?? null,
             color: skinColor,
-            roughness: orig.roughnessMap ? 1.0 : 0.56,
+            roughness: orig.roughnessMap ? 1.0 : 0.54,
             metalness: 0.0,
-            sheen: 0.18,
-            sheenColor: new THREE.Color(0x9a4a34),
-            clearcoat: 0.05,
-            clearcoatRoughness: 0.68,
+            sheen: 0.22,
+            sheenColor: new THREE.Color(0xa64830),
+            clearcoat: 0.08,
+            clearcoatRoughness: 0.56,
           });
+          // Madden-grade wrap-diffuse Subsurface Scattering (SSS) + dynamic sweat specular sheen!
+          skinMat.onBeforeCompile = (shader) => {
+            shader.uniforms.uSweat = this.windUniforms.uSweat;
+            shader.fragmentShader =
+              `uniform float uSweat;\n` +
+              shader.fragmentShader.replace(
+                '#include <lights_fragment_end>',
+                `#include <lights_fragment_end>
+                float sssRim = pow(clamp(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 0.0, 1.0), 2.4);
+                reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.28, 0.09, 0.05) * (0.35 + 0.65 * sssRim);
+                reflectedLight.directSpecular *= (1.0 + uSweat * 0.85);`
+              );
+          };
+          this.ownedMaterials.push(skinMat);
+          return skinMat;
         }
         if (name.includes('singlet')) {
           const sm = new THREE.MeshPhysicalMaterial({
@@ -634,36 +652,79 @@ export class AthleteModel {
             side: THREE.DoubleSide,
           });
         }
-        if (name.includes('hair')) {
-          const hm = new THREE.MeshStandardMaterial({
+        if (name.includes('haircards')) {
+          const hc = new THREE.MeshPhysicalMaterial({
             name: m.name,
-            color: hairTint,
+            color: new THREE.Color(hairTint),
+            map: orig.map ?? null,
             normalMap: orig.normalMap ?? null,
-            normalScale: new THREE.Vector2(0.14, 0.14),
-            roughnessMap: orig.roughnessMap ?? null,
-            roughness: orig.roughnessMap ? 1.0 : 0.78,
-            metalness: 0.03,
+            normalScale: new THREE.Vector2(0.32, 0.32),
+            roughness: 0.48,
+            metalness: 0.04,
+            alphaTest: 0.22,
+            transparent: false,
+            side: THREE.DoubleSide,
+            sheen: 0.16,
+            sheenColor: new THREE.Color(0x2e1f16),
+            sheenRoughness: 0.46,
           });
-          hm.onBeforeCompile = (shader) => {
+          // Kajiya-Kay anisotropic specular highlight + tip-weighted dynamic wind/stride sway!
+          hc.onBeforeCompile = (shader) => {
             shader.uniforms.uTime = this.windUniforms.uTime;
             shader.uniforms.uWind = this.windUniforms.uWind;
             shader.uniforms.uHairBounce = this.windUniforms.uHairBounce;
             shader.uniforms.uHairSway = this.windUniforms.uHairSway;
             shader.vertexShader =
-              `uniform float uTime;\nuniform float uWind;\nuniform float uHairBounce;\nuniform float uHairSway;\n` +
+              `uniform float uTime;\nuniform float uWind;\nuniform float uHairBounce;\nuniform float uHairSway;\nvarying float vHairTip;\n` +
               shader.vertexShader.replace(
                 '#include <begin_vertex>',
                 `#include <begin_vertex>
-                transformed += objectNormal * 0.0032;
-                float backDrop = clamp((-position.z - 0.048) / 0.14, 0.0, 1.0);
-                float crownLift = clamp((position.y - 1.79) / 0.12, 0.0, 1.0);
-                float flutter = sin(uTime * 19.0 + position.x * 40.0 + position.z * 35.0);
-                transformed.y += uHairBounce * 0.032 * backDrop + max(0.0, uHairBounce) * 0.014 * crownLift;
-                transformed.z -= (abs(uHairBounce) * 0.016 + max(0.0, uHairBounce) * 0.012) * backDrop;
-                transformed.z -= flutter * 0.003 * (backDrop + crownLift * 0.25) * clamp(uWind * 0.20, 0.0, 1.6);
-                transformed.x += uHairSway * 0.015 * backDrop;`
+                vHairTip = uv.y;
+                float tipW = vHairTip * vHairTip;
+                float flutter = sin(uTime * 18.0 + position.x * 46.0 + position.z * 38.0);
+                transformed.y += uHairBounce * 0.022 * tipW;
+                transformed.z -= (abs(uHairBounce) * 0.010 + flutter * 0.003 * clamp(uWind * 0.22, 0.0, 1.5)) * tipW;
+                transformed.x += uHairSway * 0.010 * tipW;`
               );
+            shader.fragmentShader =
+              `varying float vHairTip;\n` +
+              shader.fragmentShader
+                .replace(
+                  '#include <map_fragment>',
+                  `#include <map_fragment>
+                  diffuseColor.rgb *= vec3(0.18, 0.14, 0.11);`
+                )
+                .replace(
+                  '#include <lights_fragment_end>',
+                  `#include <lights_fragment_end>
+                  float anisoBand = pow(sin(clamp(vHairTip, 0.0, 1.0) * 3.14159), 3.0);
+                  reflectedLight.directSpecular += vec3(0.05, 0.038, 0.028) * anisoBand;`
+                );
           };
+          this.ownedMaterials.push(hc);
+          return hc;
+        }
+        if (name.includes('hairscalp') || name.includes('hair')) {
+          const hm = new THREE.MeshStandardMaterial({
+            name: m.name,
+            color: hairTint,
+            normalMap: orig.normalMap ?? null,
+            normalScale: new THREE.Vector2(0.18, 0.18),
+            roughnessMap: orig.roughnessMap ?? null,
+            roughness: orig.roughnessMap ? 1.0 : 0.78,
+            metalness: 0.03,
+            transparent: false,
+            depthWrite: true,
+          });
+          if (name.includes('hairscalp')) {
+            hm.onBeforeCompile = (shader) => {
+              shader.vertexShader = shader.vertexShader.replace(
+                '#include <begin_vertex>',
+                `#include <begin_vertex>\ntransformed += objectNormal * 0.0042;`
+              );
+            };
+          }
+          this.ownedMaterials.push(hm);
           return hm;
         }
         if (name.includes('headband')) {
@@ -793,6 +854,17 @@ export class AthleteModel {
     const amp = Math.max(0, Math.min(1.2, speedNorm));
     this.windUniforms.uHairBounce.value = amp * Math.sin(Math.PI * 4 * (stridePhase - 0.12));
     this.windUniforms.uHairSway.value = amp * Math.sin(Math.PI * 2 * (stridePhase - 0.18));
+  }
+
+  setSweat(amount: number): void {
+    this.windUniforms.uSweat.value = THREE.MathUtils.clamp(amount, 0, 1);
+  }
+
+  dispose(): void {
+    for (const m of this.ownedMaterials) m.dispose();
+    for (const t of this.ownedTextures) t.dispose();
+    this.ownedMaterials.length = 0;
+    this.ownedTextures.length = 0;
   }
 
   setWorldHeading(headingRad: number, curveBankRad = 0): void {

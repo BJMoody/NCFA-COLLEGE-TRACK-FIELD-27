@@ -1,14 +1,15 @@
 import * as THREE from 'three';
-import { laneCenterZ } from '../game/data';
+import { laneCenterZ, VenueId } from '../game/data';
 import { RacePhase } from '../sim/RaceStateMachine';
 
-export type CameraMode = 'broadcast' | 'chase' | 'tactical';
+export type CameraMode = 'broadcast' | 'chase' | 'tactical' | 'drone';
 
 export interface CameraInputs {
   phase: RacePhase;
   phaseTime: number;
   simTime: number;
   isDistance?: boolean;
+  venueId?: VenueId;
   leadX: number;
   packX: number;
   packZ?: number;
@@ -40,7 +41,14 @@ export class CameraDirector {
   constructor(private readonly camera: THREE.PerspectiveCamera) {}
 
   toggleMode(): CameraMode {
-    this.mode = this.mode === 'broadcast' ? 'chase' : this.mode === 'chase' ? 'tactical' : 'broadcast';
+    this.mode =
+      this.mode === 'broadcast'
+        ? 'chase'
+        : this.mode === 'chase'
+          ? 'tactical'
+          : this.mode === 'tactical'
+            ? 'drone'
+            : 'broadcast';
     return this.mode;
   }
 
@@ -92,6 +100,14 @@ export class CameraDirector {
     }
 
     if (inp.phase === 'TITLE' || inp.phase === 'INTRO_FLYOVER') {
+      if (inp.venueId === 'franklin') {
+        // Postcard Philadelphia Drone Sweep framing Weightman Hall -> Franklin Field horseshoe -> River -> FULL Center City spires!
+        const ang = Math.sin(t * 0.12) * 0.25;
+        this.tgtPos.set(-132 + Math.sin(ang) * 24, 62 + Math.sin(t * 0.2) * 4, 48 + Math.cos(ang) * 26);
+        this.tgtLook.set(220, 48, -36);
+        this.tgtFov = 54;
+        return;
+      }
       const ang = t * 0.12 + 0.65;
       this.tgtPos.set(55 + Math.cos(ang) * 142, 38 + Math.sin(ang * 0.7) * 4, -36 + Math.sin(ang) * 142);
       this.tgtLook.set(55, 2, -22);
@@ -167,6 +183,21 @@ export class CameraDirector {
       this.tgtPos.set(pkX - 4, 14.5, pkZ + 22);
       this.tgtLook.set(pkX + 4, 0.8, pkZ);
       this.tgtFov = 40;
+      return;
+    }
+
+    if (this.mode === 'drone') {
+      if (inp.venueId === 'franklin') {
+        const sweep = Math.sin(inp.simTime * 0.14) * 20;
+        this.tgtPos.set(-128, 64, 52 + sweep);
+        this.tgtLook.set(220, 48, -36);
+        this.tgtFov = 54;
+      } else {
+        const ang = inp.simTime * 0.12 + 0.6;
+        this.tgtPos.set(55 + Math.cos(ang) * 135, 58, -36 + Math.sin(ang) * 135);
+        this.tgtLook.set(55, 2, -30);
+        this.tgtFov = 45;
+      }
       return;
     }
 

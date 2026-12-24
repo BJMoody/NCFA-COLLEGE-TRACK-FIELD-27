@@ -36,6 +36,22 @@ for d in (SRC_BLEND_DIR, OUT_GLB_DIR, OUT_TEX_SKIN, OUT_TEX_APP, OUT_TEX_HAIR, R
     os.makedirs(d, exist_ok=True)
 
 
+def write_png_rgba(path, arr_uint8):
+    h, w, _ = arr_uint8.shape
+
+    def chunk(tag, data):
+        c = tag + data
+        return struct.pack(">I", len(data)) + c + struct.pack(">I", zlib.crc32(c) & 0xFFFFFFFF)
+
+    scanlines = np.hstack([np.zeros((h, 1), dtype=np.uint8), arr_uint8.reshape(h, w * 4)])
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n")
+        f.write(chunk(b"IHDR", ihdr))
+        f.write(chunk(b"IDAT", zlib.compress(scanlines.tobytes(), 6)))
+        f.write(chunk(b"IEND", b""))
+
+
 def write_png_rgb(path, arr_uint8):
     h, w, _ = arr_uint8.shape
 
@@ -133,6 +149,50 @@ def generate_v2_textures():
     hair_a_path = os.path.join(OUT_TEX_HAIR, "hair_albedo.png")
     write_png_rgb(hair_a_path, np.clip(hair_a * 255.0, 0, 255).astype(np.uint8))
 
+    # 3b. Alpha-tested layered Hair Card strand texture (512x512 RGBA, root at v=0 -> tapered wispy tips at v=1!)
+    csz = 512
+    cy, cx = np.mgrid[0:csz, 0:csz].astype(np.float32) / float(csz - 1)
+    # Build 64 overlapping individual fine hair strands bundled tightly near root, splaying into wisps at tips
+    alpha_acc = np.zeros((csz, csz), dtype=np.float32)
+    height_acc = np.zeros((csz, csz), dtype=np.float32)
+    tone_acc = np.full((csz, csz), 0.72, dtype=np.float32)
+    strand_rng = np.random.default_rng(7711)
+    for _ in range(72):
+        x0 = strand_rng.uniform(0.08, 0.92)
+        wave_amp = strand_rng.uniform(0.008, 0.032)
+        wave_freq = strand_rng.uniform(1.6, 3.8)
+        phase = strand_rng.uniform(0.0, math.pi * 2.0)
+        tip_len = strand_rng.uniform(0.68, 0.99)
+        width0 = strand_rng.uniform(0.016, 0.034)
+        shade = strand_rng.uniform(0.68, 1.0)
+        sx = x0 + (cx - 0.5) * 0.0 + np.sin(cy * wave_freq * math.pi + phase) * wave_amp * (0.25 + 0.75 * cy)
+        taper = np.clip(1.0 - np.power(np.clip(cy / tip_len, 0.0, 1.0), 1.8), 0.0, 1.0)
+        # Soft fade at lateral edges of card so cards never show hard vertical rectangles
+        edge_env = np.clip(1.0 - np.abs(cx - 0.5) * 2.08, 0.0, 1.0) ** 0.55
+        dist = np.abs(cx - sx) / np.maximum(0.0025, width0 * (0.25 + 0.75 * taper))
+        s_a = np.clip(1.0 - dist, 0.0, 1.0) * taper * edge_env
+        # Fade slightly at root (bottom edge v=0) only minimally so roots stay lush
+        root_env = np.clip(cy / 0.04, 0.35, 1.0)
+        s_a *= root_env
+        mask = s_a > alpha_acc
+        alpha_acc = np.maximum(alpha_acc, s_a)
+        height_acc = np.where(mask, np.clip(1.0 - dist * 0.7, 0.0, 1.0) * taper, height_acc)
+        tone_acc = np.where(mask, shade * (0.58 + 0.42 * cy), tone_acc)
+    # Flip vertically so PNG top row matches UV v=1 (tips)
+    alpha_img = np.flipud(alpha_acc)
+    tone_img = np.flipud(tone_acc)
+    h_img = np.flipud(height_acc)
+    cards_rgba = np.stack([
+        np.clip(tone_img * 0.96, 0.0, 1.0),
+        np.clip(tone_img * 0.94, 0.0, 1.0),
+        np.clip(tone_img * 0.92, 0.0, 1.0),
+        np.clip(alpha_img, 0.0, 1.0),
+    ], axis=-1)
+    hair_cards_rgba_path = os.path.join(OUT_TEX_HAIR, "hair_cards_rgba.png")
+    write_png_rgba(hair_cards_rgba_path, np.clip(cards_rgba * 255.0, 0, 255).astype(np.uint8))
+    hair_cards_n_path = os.path.join(OUT_TEX_HAIR, "hair_cards_normal.png")
+    write_png_rgb(hair_cards_n_path, height_to_normal(h_img, 3.8))
+
     # 4. Technical knit apparel PBR (fine weave + subtle micro-dimples, NO giant holes!)
     asz = 512
     ay, ax = np.mgrid[0:asz, 0:asz].astype(np.float32)
@@ -155,6 +215,8 @@ def generate_v2_textures():
         "hair_a": hair_a_path,
         "hair_n": hair_n_path,
         "hair_r": hair_r_path,
+        "hair_cards_rgba": hair_cards_rgba_path,
+        "hair_cards_n": hair_cards_n_path,
         "app_n": app_n_path,
         "app_r": app_r_path,
     }
@@ -600,6 +662,14 @@ def build_athlete(gender, target_path, tex_paths):
     mat_bib = make_mat("RaceBib", (0.96, 0.96, 0.94), roughness=0.72)
     mat_hip = make_mat("HipNumber", (0.96, 0.96, 0.94), roughness=0.55)
     mat_hair = make_mat("Hair", (0.05, 0.035, 0.025), roughness=0.72, normal_path=tex_paths["hair_n"], rough_path=tex_paths["hair_r"], normal_strength=0.22, uv_scale=2.0)
+    mat_scalp = make_mat("HairScalp", (0.06, 0.042, 0.030), roughness=0.76, normal_path=tex_paths["hair_n"], rough_path=tex_paths["hair_r"], normal_strength=0.24, uv_scale=3.0)
+    mat_hair_cards = make_mat("HairCards", (0.08, 0.058, 0.042), roughness=0.46, albedo_path=tex_paths["hair_cards_rgba"], normal_path=tex_paths["hair_cards_n"], normal_strength=0.42, uv_scale=1.0)
+    # Hook alpha channel of hair_cards_rgba into Principled BSDF Alpha
+    nt_hc = mat_hair_cards.node_tree
+    bsdf_hc = next(n for n in nt_hc.nodes if n.type == "BSDF_PRINCIPLED")
+    tex_hc = next((n for n in nt_hc.nodes if n.type == "TEX_IMAGE" and n.image and "hair_cards_rgba" in n.image.name), None)
+    if tex_hc is not None:
+        nt_hc.links.new(tex_hc.outputs["Alpha"], bsdf_hc.inputs["Alpha"])
     mat_headband = make_mat("Headband", (0.95, 0.80, 0.12), roughness=0.78, normal_path=tex_paths["app_n"], rough_path=tex_paths["app_r"], normal_strength=0.30, uv_scale=5.0)
     mat_sleeve = make_mat("ArmSleeve", (0.08, 0.12, 0.20), roughness=0.62, normal_path=tex_paths["app_n"], rough_path=tex_paths["app_r"], normal_strength=0.30, uv_scale=5.0)
     mat_eye = make_mat("Eye", (0.95, 0.95, 0.95), roughness=0.06, coat=0.95, albedo_path=tex_paths["eye_a"], uv_scale=1.0)
@@ -656,9 +726,14 @@ def build_athlete(gender, target_path, tex_paths):
     tights_obj = extract_shell(
         body_obj, "HalfTightsMesh", lambda x, y, z, _n: tights_bot_z <= z <= waist_z + 0.025 and abs(x) < 0.25 * s_scale, mat_shorts,
         thickness=0.0012, smooth_iters=18, interior_smooth_iters=0,
-        drape_top_offset=0.0145, drape_bottom_offset=0.0155,
+        drape_top_offset=0.0175, drape_bottom_offset=0.0195,
         flatten_bottom_z=tights_bot_z, flatten_top_z=waist_z + 0.025,
     )
+    # Extra front-thigh clearance on HalfTightsMesh so extreme hands_on_knees/sit_track flexion NEVER pokes through!
+    for v in tights_obj.data.vertices:
+        if v.co.z < hip_z - 0.04 * s_scale and v.co.y < -0.02 * s_scale:
+            v.co.y -= 0.009 * s_scale
+    tights_obj.data.update()
     ensure_cylindrical_uvs(tights_obj, "Z")
 
     # Separate curved Race Bib meshes (Front & Back) + Hip Number sticker (rotated about OWN center!)
@@ -693,143 +768,202 @@ def build_athlete(gender, target_path, tex_paths):
         eo.data.update()
     body_obj.data.update()
 
-    # --- 10 Scalp-Conforming Hairstyles (ZERO bald crown patches, natural temple/sideburn line!) ---
+    # --- 10 Layered Alpha-Tested Hair-Card Hairstyles + Feathered Scalp Fade (NO blocky caps or spheres!) ---
     def is_hair(x, y, z, _n):
         ax = abs(x)
-        if z > eye_z + 0.024 * s_scale and (z > eye_z + 0.036 * s_scale or y > eye_y + 0.030 * s_scale):
+        if z > eye_z + 0.026 * s_scale and (z > eye_z + 0.036 * s_scale or y > eye_y + 0.032 * s_scale):
             return True
-        if z > eye_z + 0.016 * s_scale and y > eye_y + 0.032 * s_scale and ax > 0.062 * s_scale:
+        if z > eye_z + 0.018 * s_scale and y > eye_y + 0.034 * s_scale and ax > 0.062 * s_scale:
             return True
-        if z > neck_z + 0.088 * s_scale and y > eye_y + 0.082 * s_scale and ax < 0.076 * s_scale:
+        if z > neck_z + 0.092 * s_scale and y > eye_y + 0.084 * s_scale and ax < 0.074 * s_scale:
             return True
         return False
 
-    def join_objs(objs, new_name, mat):
-        base = objs[0]
-        for o in objs[1:]:
-            bpy.ops.object.select_all(action="DESELECT")
-            base.select_set(True)
-            o.select_set(True)
-            bpy.context.view_layer.objects.active = base
-            bpy.ops.object.join()
-        base.name = new_name
-        base.data.name = new_name
-        base.data.materials.clear()
-        base.data.materials.append(mat)
-        for poly in base.data.polygons:
-            poly.use_smooth = True
-        ensure_cylindrical_uvs(base, axis="Z")
-        return base
-
-    def make_cap(name, thick=0.0055, off=0.0042):
-        cap = extract_shell(body_obj, name, is_hair, mat_hair, thickness=thick, smooth_iters=10, interior_smooth_iters=0, drape_top_offset=off, drape_bottom_offset=off)
+    def make_scalp(name, thick=0.0018, off=0.0018):
+        cap = extract_shell(body_obj, name, is_hair, mat_scalp, thickness=thick, smooth_iters=10, interior_smooth_iters=0, drape_top_offset=off, drape_bottom_offset=off)
         ensure_cylindrical_uvs(cap, axis="Z")
         return cap
 
-    def make_tube(name, pts, radii):
-        cd = bpy.data.curves.new(name, type="CURVE")
-        cd.dimensions = "3D"
-        cd.bevel_depth = 1.0
-        cd.bevel_resolution = 4
-        sp = cd.splines.new("BEZIER")
-        sp.bezier_points.add(len(pts) - 1)
-        for bp, pt, rr in zip(sp.bezier_points, pts, radii):
-            bp.co = pt
-            bp.radius = rr
-            bp.handle_left_type = "AUTO"
-            bp.handle_right_type = "AUTO"
-        co_obj = bpy.data.objects.new(name, cd)
-        bpy.context.scene.collection.objects.link(co_obj)
+    def make_hair_cards_mesh(name, card_defs):
+        """Build a single mesh containing dozens of curved alpha-tested ribbon hair cards (UV root v=0 -> tip v=1)."""
+        bm = bmesh.new()
+        uv_layer = bm.loops.layers.uv.new("UVMap")
+        for (pts, widths, side_vec) in card_defs:
+            side_n = side_vec.normalized()
+            rings = []
+            n_seg = len(pts) - 1
+            for si, (pt, hw) in enumerate(zip(pts, widths)):
+                # Slight arch across card width for realistic volumetric strand curvature!
+                tangent = (pts[min(n_seg, si + 1)] - pts[max(0, si - 1)]).normalized()
+                bend = tangent.cross(side_n).normalized() * (hw * 0.24)
+                vl = bm.verts.new(pt - side_n * hw + bend)
+                vc = bm.verts.new(pt)
+                vr = bm.verts.new(pt + side_n * hw + bend)
+                rings.append((vl, vc, vr, si / max(1, n_seg)))
+            for si in range(n_seg):
+                l0, c0, r0, v0 = rings[si]
+                l1, c1, r1, v1 = rings[si + 1]
+                for quad_verts, u0, u1 in [((l0, c0, c1, l1), 0.0, 0.5), ((c0, r0, r1, c1), 0.5, 1.0)]:
+                    try:
+                        f = bm.faces.new(quad_verts)
+                        f.smooth = True
+                        uvs = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+                        for lp, uv in zip(f.loops, uvs):
+                            lp[uv_layer].uv = uv
+                    except ValueError:
+                        pass
+        mesh = bpy.data.meshes.new(name)
+        bm.to_mesh(mesh)
+        bm.free()
+        obj = bpy.data.objects.new(name, mesh)
+        bpy.context.scene.collection.objects.link(obj)
+        obj.data.materials.append(mat_hair_cards)
+        return obj
+
+    def join_hair_style(scalp_obj, cards_obj, new_name):
+        if cards_obj is None:
+            scalp_obj.name = new_name
+            scalp_obj.data.name = new_name
+            return scalp_obj
+        # Join scalp + cards preserving BOTH materials (HairScalp + HairCards) & UVs!
         bpy.ops.object.select_all(action="DESELECT")
-        co_obj.select_set(True)
-        bpy.context.view_layer.objects.active = co_obj
-        bpy.ops.object.convert(target="MESH")
-        return bpy.context.active_object
+        scalp_obj.select_set(True)
+        cards_obj.select_set(True)
+        bpy.context.view_layer.objects.active = scalp_obj
+        bpy.ops.object.join()
+        scalp_obj.name = new_name
+        scalp_obj.data.name = new_name
+        return scalp_obj
 
-    # 1. Hair_Buzz (tight athletic buzz cut)
-    hair_buzz = make_cap("Hair_Buzz", thick=0.0028, off=0.0026)
-    # 2. Hair_Fade (clean crisp athletic fade)
-    hair_fade = make_cap("Hair_Fade", thick=0.0052, off=0.0042)
-    # 3. Hair_ShortCrop (textured short crop)
-    crop_parts = [make_cap("Hair_ShortCropBase", thick=0.0058, off=0.0046)]
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=0.088 * s_scale, location=(head_p.x, head_p.y + 0.002 * s_scale, crown_z - 0.036 * s_scale))
-    co_top = bpy.context.active_object
-    co_top.scale = (0.90, 1.06, 0.56)
-    bpy.ops.object.transform_apply(scale=True)
-    crop_parts.append(co_top)
-    hair_short_crop = join_objs(crop_parts, "Hair_ShortCrop", mat_hair)
+    hrng = np.random.default_rng(4242 if is_male else 8484)
+    hc_center = mathutils.Vector((head_p.x, head_p.y + 0.010 * s_scale, crown_z - 0.088 * s_scale))
 
-    # 4. Hair_Curly (raised & widened curl clusters so curls read clearly from front & 3/4!)
-    curl_parts = [make_cap("Hair_CurlyBase", thick=0.0052, off=0.0042)]
-    for ox, oy, oz, rad in [
-        (0.0, -0.056, 0.014, 0.042), (0.044, -0.046, 0.008, 0.038), (-0.044, -0.046, 0.008, 0.038),
-        (0.0, -0.012, 0.022, 0.046), (0.052, -0.010, 0.010, 0.040), (-0.052, -0.010, 0.010, 0.040),
-        (0.0, 0.030, 0.014, 0.044), (0.048, 0.028, 0.004, 0.038), (-0.048, 0.028, 0.004, 0.038),
-        (0.026, -0.076, 0.002, 0.032), (-0.026, -0.076, 0.002, 0.032),
-        (0.072, -0.026, -0.008, 0.032), (-0.072, -0.026, -0.008, 0.032),
-    ]:
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=10, radius=rad * s_scale, location=(head_p.x + ox * s_scale, head_p.y + (oy + 0.004) * s_scale, crown_z - 0.006 * s_scale + oz * s_scale))
-        sp = bpy.context.active_object
-        sp.scale = (1.06, 1.02, 0.90)
-        bpy.ops.object.transform_apply(scale=True)
-        curl_parts.append(sp)
-    hair_curly = join_objs(curl_parts, "Hair_Curly", mat_hair)
-
-    # 5. Hair_Afro
-    afro_parts = [make_cap("Hair_AfroBase", thick=0.0055, off=0.0044)]
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=14, radius=0.112 * s_scale, location=(head_p.x, head_p.y + 0.010 * s_scale, crown_z - 0.028 * s_scale))
-    af = bpy.context.active_object
-    af.scale = (1.02, 1.06, 0.90)
-    bpy.ops.object.transform_apply(scale=True)
-    afro_parts.append(af)
-    hair_afro = join_objs(afro_parts, "Hair_Afro", mat_hair)
-
-    # 6. Hair_Braids (cornrow-to-back athletic braids)
-    braid_parts = [make_cap("Hair_BraidsBase", thick=0.0048, off=0.0040)]
-    for i in range(9):
-        ang = -0.88 + (1.76 * i) / 8.0
-        sx = head_p.x + math.sin(ang) * 0.068 * s_scale
-        sy = head_p.y - 0.036 * s_scale + abs(math.sin(ang)) * 0.04 * s_scale
-        sz = crown_z - 0.020 * s_scale - abs(ang) * 0.016 * s_scale
-        braid_parts.append(make_tube(
-            f"Braid_{i}",
-            [mathutils.Vector((sx, sy, sz)), mathutils.Vector((sx * 0.95, sy + 0.072 * s_scale, sz - 0.04 * s_scale)), mathutils.Vector((sx * 0.90, sy + 0.105 * s_scale, sz - 0.135 * s_scale))],
-            [0.0085 * s_scale, 0.009 * s_scale, 0.006 * s_scale],
+    def crown_point(theta, phi, rad_scale=1.0):
+        # theta: around Z (0 = front -Y, +pi/2 = +X), phi: elevation from equator (0..pi/2 top)
+        rx, ry, rz = 0.082 * s_scale * rad_scale, 0.098 * s_scale * rad_scale, 0.095 * s_scale * rad_scale
+        return mathutils.Vector((
+            hc_center.x + math.sin(theta) * math.cos(phi) * rx,
+            hc_center.y - math.cos(theta) * math.cos(phi) * ry,
+            hc_center.z + math.sin(phi) * rz,
         ))
-    hair_braids = join_objs(braid_parts, "Hair_Braids", mat_hair)
 
-    # 7. Hair_Locs
-    loc_parts = [make_cap("Hair_LocsBase", thick=0.0052, off=0.0042)]
-    for i in range(14):
-        ang = -1.10 + (2.20 * i) / 13.0
-        sx = head_p.x + math.sin(ang) * 0.068 * s_scale
-        sy = head_p.y - 0.032 * s_scale + abs(math.sin(ang)) * 0.038 * s_scale
-        sz = crown_z - 0.024 * s_scale - abs(ang) * 0.014 * s_scale
-        drop = (0.145 + (i % 3) * 0.022) * s_scale
-        loc_parts.append(make_tube(
-            f"Loc_{i}",
-            [mathutils.Vector((sx, sy, sz)), mathutils.Vector((sx + math.sin(ang) * 0.018 * s_scale, sy + 0.06 * s_scale, sz - 0.042 * s_scale)), mathutils.Vector((sx + math.sin(ang) * 0.028 * s_scale, sy + 0.095 * s_scale, sz - drop))],
-            [0.009 * s_scale, 0.0095 * s_scale, 0.007 * s_scale],
-        ))
-    hair_locs = join_objs(loc_parts, "Hair_Locs", mat_hair)
+    def build_radial_cards(count, phi_min, phi_max, theta_span, length_min, length_max, w_min, w_max, lift=0.012, droop=0.025):
+        defs = []
+        for _ in range(count):
+            th = float(hrng.uniform(-theta_span, theta_span))
+            ph = float(hrng.uniform(phi_min, phi_max))
+            ln = float(hrng.uniform(length_min, length_max)) * s_scale
+            hw = float(hrng.uniform(w_min, w_max)) * s_scale
+            p0 = crown_point(th, ph, 1.00)
+            nrm = (p0 - hc_center).normalized()
+            tang = mathutils.Vector((math.sin(th) * 0.4, 0.65 if ph > 0.7 else 0.35, 0.45)).normalized()
+            if abs(nrm.dot(tang)) > 0.9:
+                tang = mathutils.Vector((1, 0, 0))
+            side = nrm.cross(tang).normalized()
+            if side.length < 1e-4:
+                side = mathutils.Vector((1, 0, 0))
+            dir_v = (nrm * lift + mathutils.Vector((math.sin(th) * 0.35, math.cos(th) * -0.15 if ph > 0.9 else 0.45, -droop))).normalized()
+            p1 = p0 + (nrm * 0.55 + dir_v * 0.45).normalized() * (ln * 0.36)
+            p2 = p1 + dir_v * (ln * 0.38) + mathutils.Vector((0, 0, -droop * ln * 0.5))
+            p3 = p2 + (dir_v + mathutils.Vector((0, 0, -0.55))).normalized() * (ln * 0.34)
+            defs.append(([p0, p1, p2, p3], [hw * 0.95, hw * 1.15, hw * 0.85, hw * 0.45], side))
+        return defs
 
-    # 8. Hair_Ponytail
-    pony_parts = [make_cap("Hair_PonyBase", thick=0.0058, off=0.0046)]
-    pony_parts.append(make_tube(
-        "PonyTail",
-        [mathutils.Vector((head_p.x, head_p.y + 0.056 * s_scale, eye_z + 0.058 * s_scale)), mathutils.Vector((head_p.x, head_p.y + 0.125 * s_scale, eye_z + 0.045 * s_scale)), mathutils.Vector((head_p.x, head_p.y + 0.148 * s_scale, eye_z - 0.095 * s_scale))],
-        [0.019 * s_scale, 0.027 * s_scale, 0.010 * s_scale],
-    ))
-    hair_ponytail = join_objs(pony_parts, "Hair_Ponytail", mat_hair)
+    def build_hanging_cards(count, angle_span, z_drop_min, z_drop_max, width, back_bias=0.0):
+        defs = []
+        for i in range(count):
+            t = (i / max(1, count - 1)) * 2.0 - 1.0
+            th = t * angle_span + float(hrng.uniform(-0.08, 0.08))
+            p0 = crown_point(th, float(hrng.uniform(0.92, 1.32)), 1.00)
+            drop = float(hrng.uniform(z_drop_min, z_drop_max)) * s_scale
+            sway_x = math.sin(th) * 0.025 * s_scale + float(hrng.uniform(-0.012, 0.012)) * s_scale
+            p1 = mathutils.Vector((p0.x + sway_x * 0.4, max(p0.y + 0.032 * s_scale, head_p.y + (0.068 + back_bias) * s_scale), p0.z - drop * 0.22))
+            p2 = mathutils.Vector((p1.x + sway_x * 0.6, p1.y + 0.022 * s_scale, p1.z - drop * 0.42))
+            p3 = mathutils.Vector((p2.x + sway_x * 0.4, p2.y + 0.012 * s_scale, p2.z - drop * 0.40))
+            side = mathutils.Vector((math.cos(th * 0.35), -math.sin(th * 0.35), 0.0))
+            hw = width * s_scale * float(hrng.uniform(0.85, 1.25))
+            defs.append(([p0, p1, p2, p3], [hw * 0.9, hw * 1.05, hw * 0.9, hw * 0.55], side))
+        return defs
 
-    # 9. Hair_Bun (high athletic distance bun!)
-    bun_parts = [make_cap("Hair_BunBase", thick=0.0058, off=0.0046)]
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=14, ring_count=10, radius=0.044 * s_scale, location=(head_p.x, head_p.y + 0.072 * s_scale, crown_z - 0.025 * s_scale))
-    bun_parts.append(bpy.context.active_object)
-    hair_bun = join_objs(bun_parts, "Hair_Bun", mat_hair)
+    # 1. Hair_Buzz (tight feathered scalp fade)
+    hair_buzz = join_hair_style(make_scalp("Hair_Buzz", thick=0.0014, off=0.0015), None, "Hair_Buzz")
 
-    # 10. Hair_HeadbandCrop (clean tight cap paired with headband)
-    hair_hb_crop = make_cap("Hair_HeadbandCrop", thick=0.0054, off=0.0044)
+    # 2. Hair_Fade (crisp faded scalp + 38 short directional crown hair cards)
+    hair_fade = join_hair_style(
+        make_scalp("Hair_FadeBase"),
+        make_hair_cards_mesh("Hair_FadeCards", build_radial_cards(38, 0.85, 1.50, 2.2, 0.024, 0.042, 0.018, 0.028, lift=0.85, droop=0.05)),
+        "Hair_Fade",
+    )
+
+    # 3. Hair_ShortCrop (feathered scalp + 64 layered textured crop cards with natural front wisps)
+    hair_short_crop = join_hair_style(
+        make_scalp("Hair_ShortCropBase"),
+        make_hair_cards_mesh("Hair_ShortCropCards", build_radial_cards(64, 0.52, 1.52, 2.9, 0.036, 0.068, 0.020, 0.034, lift=0.72, droop=0.18)),
+        "Hair_ShortCrop",
+    )
+
+    # 4. Hair_Curly (ZERO spheres — 88 multi-tier layered curling alpha-tested hair cards!)
+    curly_defs = build_radial_cards(54, 0.50, 1.52, 3.0, 0.048, 0.088, 0.022, 0.036, lift=1.05, droop=0.22)
+    curly_defs += build_radial_cards(34, 0.95, 1.55, 3.1, 0.042, 0.072, 0.024, 0.038, lift=1.35, droop=0.08)
+    hair_curly = join_hair_style(make_scalp("Hair_CurlyBase"), make_hair_cards_mesh("Hair_CurlyCards", curly_defs), "Hair_Curly")
+
+    # 5. Hair_Afro (ZERO solid ball — 108 radial layered soft-edge curly alpha cards!)
+    afro_defs = build_radial_cards(108, 0.28, 1.56, 3.14, 0.072, 0.118, 0.028, 0.048, lift=1.8, droop=0.04)
+    hair_afro = join_hair_style(make_scalp("Hair_AfroBase"), make_hair_cards_mesh("Hair_AfroCards", afro_defs), "Hair_Afro")
+
+    # 6. Hair_Braids (feathered scalp + 18 sculpted hanging braided cards with tapered wispy tips!)
+    braid_defs = build_hanging_cards(18, 1.42, 0.16, 0.24, 0.018, back_bias=0.010)
+    braid_defs += build_radial_cards(22, 0.80, 1.45, 2.0, 0.042, 0.068, 0.016, 0.024, lift=0.35, droop=0.28)
+    hair_braids = join_hair_style(make_scalp("Hair_BraidsBase"), make_hair_cards_mesh("Hair_BraidsCards", braid_defs), "Hair_Braids")
+
+    # 7. Hair_Locs (feathered scalp + 32 hanging twisted loc strands & flyaway cards!)
+    loc_defs = build_hanging_cards(32, 1.95, 0.15, 0.26, 0.021, back_bias=0.016)
+    loc_defs += build_radial_cards(20, 0.72, 1.45, 2.8, 0.055, 0.095, 0.020, 0.030, lift=0.65, droop=0.42)
+    hair_locs = join_hair_style(make_scalp("Hair_LocsBase"), make_hair_cards_mesh("Hair_LocsCards", loc_defs), "Hair_Locs")
+
+    # 8. Hair_Ponytail (slicked feathered scalp + 36 layered fanning alpha ponytail cards!)
+    pony_root = mathutils.Vector((head_p.x, head_p.y + 0.082 * s_scale, eye_z + 0.060 * s_scale))
+    pony_defs = []
+    for i in range(36):
+        ang = (i / 36.0) * math.pi * 2.0
+        fan = float(hrng.uniform(0.014, 0.046)) * s_scale
+        drop = float(hrng.uniform(0.16, 0.26)) * s_scale
+        off_x = math.cos(ang) * fan
+        off_z = math.sin(ang) * fan * 0.55
+        p0 = pony_root + mathutils.Vector((off_x * 0.25, 0.0, off_z * 0.25))
+        p1 = pony_root + mathutils.Vector((off_x * 0.8, 0.055 * s_scale, 0.018 * s_scale + off_z * 0.5))
+        p2 = pony_root + mathutils.Vector((off_x * 1.15, 0.088 * s_scale, -drop * 0.42))
+        p3 = pony_root + mathutils.Vector((off_x * 0.95, 0.098 * s_scale, -drop))
+        side = mathutils.Vector((math.sin(ang), math.cos(ang) * 0.4, 0.0))
+        hw = float(hrng.uniform(0.018, 0.030)) * s_scale
+        pony_defs.append(([p0, p1, p2, p3], [hw * 0.7, hw * 1.25, hw * 1.15, hw * 0.65], side))
+    # Subtle temple framing wisps
+    pony_defs += build_radial_cards(14, 0.55, 1.35, 1.8, 0.032, 0.052, 0.014, 0.022, lift=0.22, droop=0.32)
+    hair_ponytail = join_hair_style(make_scalp("Hair_PonyBase"), make_hair_cards_mesh("Hair_PonyCards", pony_defs), "Hair_Ponytail")
+
+    # 9. Hair_Bun (feathered scalp + 34 wrapped layered alpha hair cards forming an organic bun + wisps!)
+    bun_center = mathutils.Vector((head_p.x, head_p.y + 0.076 * s_scale, crown_z - 0.028 * s_scale))
+    bun_defs = []
+    for i in range(34):
+        ang = (i / 34.0) * math.pi * 2.0
+        elev = float(hrng.uniform(-0.5, 0.95))
+        rad = float(hrng.uniform(0.032, 0.052)) * s_scale
+        p0 = bun_center + mathutils.Vector((math.cos(ang) * rad * 0.65, math.sin(ang) * rad * 0.65, elev * 0.022 * s_scale))
+        p1 = bun_center + mathutils.Vector((math.cos(ang + 0.65) * rad, math.sin(ang + 0.65) * rad, elev * 0.028 * s_scale + 0.012 * s_scale))
+        p2 = bun_center + mathutils.Vector((math.cos(ang + 1.35) * rad, math.sin(ang + 1.35) * rad, elev * 0.018 * s_scale))
+        p3 = bun_center + mathutils.Vector((math.cos(ang + 2.05) * rad * 0.85, math.sin(ang + 2.05) * rad * 0.85, elev * 0.010 * s_scale - 0.010 * s_scale))
+        side = mathutils.Vector((0.0, 0.0, 1.0))
+        hw = float(hrng.uniform(0.018, 0.028)) * s_scale
+        bun_defs.append(([p0, p1, p2, p3], [hw, hw * 1.15, hw, hw * 0.65], side))
+    bun_defs += build_radial_cards(14, 0.55, 1.30, 1.8, 0.028, 0.048, 0.014, 0.020, lift=0.20, droop=0.30)
+    hair_bun = join_hair_style(make_scalp("Hair_BunBase"), make_hair_cards_mesh("Hair_BunCards", bun_defs), "Hair_Bun")
+
+    # 10. Hair_HeadbandCrop (athletic headband + 58 layered crown hair cards rising above the band!)
+    hair_hb_crop = join_hair_style(
+        make_scalp("Hair_HeadbandCropBase"),
+        make_hair_cards_mesh("Hair_HeadbandCropCards", build_radial_cards(58, 0.72, 1.54, 3.0, 0.042, 0.082, 0.022, 0.036, lift=1.15, droop=0.14)),
+        "Hair_HeadbandCrop",
+    )
     hair_style_objs = [hair_buzz, hair_fade, hair_short_crop, hair_curly, hair_afro, hair_braids, hair_locs, hair_ponytail, hair_bun, hair_hb_crop]
 
     # UV-mapped Accessories

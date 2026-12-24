@@ -200,6 +200,19 @@ for (let i = 0; i < 8; i++) {
 }
 check('Phase 18 post-race varied deterministic reactions', reactions.size >= 3, `unique=${reactions.size} [${[...reactions].join(', ')}]`);
 
+// 7. 400m Authentic Starting-Block Sequence & Two-Turn Stagger Integrity
+const race400 = new Race({ ...DEFAULT_SETTINGS, eventId: '400m', venueId: 'franklin', rules: 'strict' }, 4001, null);
+const blocksOk = race400.usesBlocks && race400.runners.length === 8;
+const staggersAsc = race400.runners.every((r, idx) => idx === 0 || r.distState.staggerCourse > race400.runners[idx - 1].distState.staggerCourse);
+race400.fireGun();
+const playerWaitsForLaunch = !race400.player.distState.started;
+const launched = race400.playerBlockLaunch(0.165);
+check(
+  '400m starting blocks & two-turn stagger sequence',
+  blocksOk && staggersAsc && playerWaitsForLaunch && launched && race400.player.distState.reaction === 0.165,
+  `usesBlocks=${race400.usesBlocks} staggersAsc=${staggersAsc} launched=${launched} rt=${race400.player.distState.reaction}`
+);
+
 declare const process: { exit(code: number): never };
 
 if (!ok) {

@@ -66,6 +66,8 @@ export interface EventMeta {
   shortLabel: string;
   distance: number;
   kind: 'sprint' | 'distance';
+  /** True when athletes launch from adjustable starting blocks (100m, 400m) */
+  usesBlocks: boolean;
   laps: number;
   baseSpeed: number;
   pbKey: string;
@@ -79,6 +81,7 @@ export const EVENTS: Record<EventId, EventMeta> = {
     shortLabel: "MEN'S 100M • FINAL",
     distance: 100,
     kind: 'sprint',
+    usesBlocks: true,
     laps: 0.25,
     baseSpeed: 10.0,
     pbKey: 'ncfa-next:pb100',
@@ -90,6 +93,7 @@ export const EVENTS: Record<EventId, EventMeta> = {
     shortLabel: "MEN'S 400M • FINAL",
     distance: 400,
     kind: 'distance',
+    usesBlocks: true,
     laps: 1,
     baseSpeed: 8.45,
     pbKey: 'ncfa-next:pb400',
@@ -101,6 +105,7 @@ export const EVENTS: Record<EventId, EventMeta> = {
     shortLabel: "MEN'S 800M • FINAL",
     distance: 800,
     kind: 'distance',
+    usesBlocks: false,
     laps: 2,
     baseSpeed: 7.1,
     pbKey: 'ncfa-next:pb800',
@@ -112,6 +117,7 @@ export const EVENTS: Record<EventId, EventMeta> = {
     shortLabel: "MEN'S 1500M • FINAL",
     distance: 1500,
     kind: 'distance',
+    usesBlocks: false,
     laps: 3.75,
     baseSpeed: 6.45,
     pbKey: 'ncfa-next:pb1500',
@@ -123,6 +129,7 @@ export const EVENTS: Record<EventId, EventMeta> = {
     shortLabel: "MEN'S 5000M • FINAL",
     distance: 5000,
     kind: 'distance',
+    usesBlocks: false,
     laps: 12.5,
     baseSpeed: 5.95,
     pbKey: 'ncfa-next:pb5000',
@@ -145,7 +152,7 @@ export function formatRaceTime(sec: number | null, forceMinutes = false): string
 export type Difficulty = 'walkon' | 'varsity' | 'allamerican';
 export type LightingPreset = 'afternoon' | 'golden' | 'overcast' | 'night';
 export type FalseStartRules = 'casual' | 'strict';
-export type QualityTier = 'high' | 'medium' | 'low';
+export type QualityTier = 'ultra' | 'high' | 'medium' | 'mobile';
 
 export interface DifficultyConfig {
   label: string;
@@ -223,16 +230,16 @@ export const VENUES: readonly VenueMeta[] = [
   },
   {
     id: 'franklin',
-    name: 'Liberty Relays Bowl',
-    shortName: 'LIBERTY BOWL',
+    name: 'Franklin Field',
+    shortName: 'FRANKLIN FIELD',
     city: 'PHILADELPHIA, PA',
-    trackColor: 0xa63429,
+    trackColor: 0xa4342a,
     fasciaColor: 0x011f5b,
     wallColor: 0x7c2d23,
-    accentColor: '#e11d48',
+    accentColor: '#990000',
     primaryCss: '#011f5b',
-    seatColor: 0x162f6b,
-    ribbonText: 'LIBERTY RELAYS BOWL   •   PHILADELPHIA   •   NCFA   •',
+    seatColor: 0x0c285e,
+    ribbonText: 'FRANKLIN FIELD   •   PHILADELPHIA, PA   •   PENN RELAYS CLASSIC   •',
   },
   {
     id: 'sanford',

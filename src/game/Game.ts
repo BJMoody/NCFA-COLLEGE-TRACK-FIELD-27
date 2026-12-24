@@ -18,6 +18,7 @@ import { Hud } from '../ui/Hud';
 import { PhotoFinishLabel, PhotoFinishMeta, Screens } from '../ui/Screens';
 import { Crowd } from '../world/Crowd';
 import { FinishTape } from '../world/FinishTape';
+import { PhiladelphiaWorld } from '../world/PhiladelphiaWorld';
 import { Stadium } from '../world/Stadium';
 import { Track } from '../world/Track';
 import { TrackParticles } from '../world/TrackParticles';
@@ -77,6 +78,7 @@ export class Game {
   private readonly lighting: Lighting;
   private readonly track: Track;
   private readonly stadium: Stadium;
+  private readonly philadelphia: PhiladelphiaWorld;
   private readonly crowd: Crowd;
   private readonly finishTape = new FinishTape();
   private readonly trackParticles = new TrackParticles();
@@ -138,7 +140,7 @@ export class Game {
   private seedCounter = 2027;
 
   constructor(canvas: HTMLCanvasElement, hudRoot: HTMLElement, screensRoot: HTMLElement) {
-    const qTier = resolveQualityTier();
+    const qTier = resolveQualityTier(this.settings.qualityTier);
     const qCfg = getQualityConfig(qTier);
     this.gfx = new Renderer(canvas, qCfg);
 
@@ -146,11 +148,19 @@ export class Game {
     this.gfx.initComposer(this.scene, this.camera);
 
     this.lighting = new Lighting(this.scene, this.gfx);
-    this.track = new Track(this.gfx.renderer.capabilities.getMaxAnisotropy());
+    this.track = new Track(
+      Math.min(qCfg.anisotropy, this.gfx.renderer.capabilities.getMaxAnisotropy()),
+      qTier === 'ultra' || qTier === 'high'
+    );
     this.scene.add(this.track.group);
 
     this.stadium = new Stadium();
+    this.stadium.setVolumetricsEnabled(qCfg.volumetrics);
     this.scene.add(this.stadium.group);
+
+    this.philadelphia = new PhiladelphiaWorld();
+    this.scene.add(this.philadelphia.group);
+
     this.scene.add(this.finishTape.group);
     this.scene.add(this.trackParticles.points);
 
@@ -238,6 +248,7 @@ export class Game {
 
     this.applyVenue(this.settings.venueId ?? 'hayward');
     this.applyLighting(this.settings.lighting);
+    this.track.setStartingBlocksForEvent(this.race.eventId);
 
     // Handle immediate global utility keys (mute, camera, pause, skips)
     this.input.onPress((ev) => this.handleImmediateInput(ev));
@@ -322,20 +333,20 @@ export class Game {
           this.hud.setIntroSkipVisible(false);
           this.hud.setRaceChromeVisible(true);
           this.hud.setRhythmVisible(false);
-          if (this.race.isDistance) {
+          if (!this.race.usesBlocks) {
             this.setHoldDuration = this.race.rng.range(2.6, 3.6);
             this.hud.showBigCall('ON YOUR MARKS', 'Standing start — wait for the gun');
           } else {
-            this.hud.showBigCall('ON YOUR MARKS', 'Stand by for the starter');
+            this.hud.showBigCall('ON YOUR MARKS', this.race.eventId === '400m' ? 'Load into staggered blocks — stand by' : 'Stand by for the starter');
           }
           this.race.setAllPosture('marks');
           this.crowd.setExcitement(0.05);
           this.audio.setExcitement(0.05);
-          this.announcer.starterMarks(this.race.isDistance);
+          this.announcer.starterMarks(!this.race.usesBlocks);
         },
         update: (dt, t) => {
           if (this.startGuardTimer > 0) this.startGuardTimer = Math.max(0, this.startGuardTimer - dt);
-          if (this.race.isDistance) {
+          if (!this.race.usesBlocks) {
             if (t >= this.setHoldDuration) this.fsm.transition('GUN');
           } else {
             if (t >= 3.0) this.fsm.transition('SET');
@@ -376,6 +387,24 @@ export class Game {
         update: (dt, t) => {
           if (t > 0.45) this.hud.showBigCall('');
           if (this.race.isDistance) {
+            if (this.race.eventId === '400m' && !this.race.player.distState.started) {
+              const launchEvents = this.input.drain(
+                (ev) => ev.action === 'stepL' || ev.action === 'stepR' || ev.action === 'lean'
+              );
+              if (launchEvents.length > 0) {
+                const simT = Math.max(0, (launchEvents[0].timestamp - this.raceStartPerf) / 1000);
+                if (simT < 0.1) {
+                  this.falseStartCount++;
+                  this.fsm.transition('FALSE_START');
+                  return;
+                }
+                this.race.playerBlockLaunch(simT);
+                if (this.race.player.distState.reaction != null) {
+                  this.hud.setReaction(this.race.player.distState.reaction);
+                  this.hud.showCommentary(`Block reaction: ${this.race.player.distState.reaction.toFixed(3)}s`);
+                }
+              }
+            }
             this.race.step(dt, this.raceCallbacks, {
               effortUp: this.input.isHeld('KeyW') || this.input.isHeld('ArrowUp'),
               effortDown: this.input.isHeld('KeyS') || this.input.isHeld('ArrowDown'),
@@ -595,6 +624,9 @@ export class Game {
   }
 
   private spawnAthletes(): void {
+    for (const prev of this.athleteModels) {
+      prev.dispose();
+    }
     while (this.athletesGroup.children.length > 0) {
       this.athletesGroup.remove(this.athletesGroup.children[0]);
     }
@@ -606,11 +638,13 @@ export class Game {
       : SPRINT_SPIKE_IDS;
 
     const style = eventRunningStyle(this.race.eventId);
+    const forceLod = this.gfx.quality.forceLod;
     for (const r of this.race.runners) {
       const spikeModel: SpikeModelId = r.isPlayer
         ? this.settings.spikeModel
         : aiSpikePool[(r.index + this.race.seed) % aiSpikePool.length];
-      const tpl = r.isPlayer ? this.glbTemplate : (this.glbTemplateLod1 ?? this.glbTemplate);
+      const useLod: 0 | 1 = forceLod ?? (r.isPlayer ? 0 : 1);
+      const tpl = useLod === 0 ? this.glbTemplate : (this.glbTemplateLod1 ?? this.glbTemplate);
       const model = new AthleteModel(
         {
           school: r.school,
@@ -629,7 +663,7 @@ export class Game {
           hasHeadband: r.hasHeadband,
           hasArmSleeve: r.hasArmSleeve,
           physique: this.race.isDistance && this.race.eventId !== '400m' ? 'distance' : 'sprint',
-          initialLod: r.isPlayer ? 0 : 1,
+          initialLod: useLod,
         },
         tpl
       );
@@ -656,6 +690,7 @@ export class Game {
   private applyLighting(preset: LightingPreset): void {
     this.lighting.apply(preset);
     this.stadium.setNightMode(preset === 'night');
+    this.philadelphia.setNightMode(preset === 'night');
     this.track.setTreesVisible(preset !== 'night');
   }
 
@@ -663,6 +698,8 @@ export class Game {
     const meta = VENUES.find((v) => v.id === venueId) ?? VENUES[0];
     this.stadium.setVenue(meta.id);
     this.track.setRubberColor(meta.trackColor);
+    this.track.setVenueMode(meta.id);
+    this.philadelphia.setVisible(meta.id === 'franklin');
   }
 
   private async startNewRace(nextSettings: GameSettings): Promise<void> {
@@ -674,6 +711,7 @@ export class Game {
     this.announcer.cancel();
     this.applyVenue(this.settings.venueId ?? 'hayward');
     this.applyLighting(this.settings.lighting);
+    this.track.setStartingBlocksForEvent(this.race.eventId);
     if (buildChanged) {
       const [lod0, lod1] = await Promise.all([
         preloadAthleteGLB(this.settings.athleteBuild, 0),
@@ -690,6 +728,7 @@ export class Game {
     this.finishTape.reset();
     this.trackParticles.reset();
     this.race = new Race(this.settings, this.seedCounter++, this.playerPB);
+    this.track.setStartingBlocksForEvent(this.race.eventId);
     this.spawnAthletes();
     this.fsm.transition('INTRO_FLYOVER');
   }
@@ -849,7 +888,11 @@ export class Game {
           ? 'Camera: Player Chase'
           : mode === 'tactical'
             ? 'Camera: Elevated Tactical'
-            : 'Camera: TV Broadcast';
+            : mode === 'drone'
+              ? this.settings.venueId === 'franklin'
+                ? 'Camera: Philadelphia Drone Aerial'
+                : 'Camera: Stadium Drone Aerial'
+              : 'Camera: TV Broadcast';
       this.hud.showCommentary(label);
       return;
     }
@@ -885,11 +928,11 @@ export class Game {
       this.hud.showCommentary(`Simulation speed: ${this.simSpeed}×`);
       return;
     }
-    // Phase 10: Guard prevents residual menu/skip presses from causing accidental false starts
+    // Phase 10: Guard prevents residual menu/skip presses from causing accidental false starts (100m AND 400m blocks!)
     if (
-      !this.race.isDistance &&
+      this.race.usesBlocks &&
       this.startGuardTimer <= 0 &&
-      (ev.action === 'stepL' || ev.action === 'stepR') &&
+      (ev.action === 'stepL' || ev.action === 'stepR' || (this.race.eventId === '400m' && ev.action === 'lean')) &&
       (this.fsm.current === 'ON_YOUR_MARKS' || this.fsm.current === 'SET')
     ) {
       this.falseStartCount++;
@@ -1008,6 +1051,8 @@ export class Game {
           stridePhase,
           r.posture === 'run' || r.posture === 'lean' || r.posture === 'decel' ? speedNorm : 0
         );
+        const curFatigue = this.race.isDistance ? r.distState.accumulatedFatigue : r.state.fatigue;
+        model.setSweat(clamp(curFatigue * 1.15 + (isRaceActive ? 0.12 : 0), 0, 1));
 
         // Phase 19: Subtle sprint push-off specks only (no smoky distance clouds!)
         if (!this.race.isDistance && isRaceActive && speedMs > 5.0 && Math.random() < (r.isPlayer ? 0.25 : 0.14)) {
@@ -1053,8 +1098,20 @@ export class Game {
 
     this.finishTape.update(frameDt, this.race.wind);
     this.trackParticles.update(frameDt);
+    this.philadelphia.update(this.elapsed);
     const leaderDistRem = this.race.event.distance - this.race.getLeaderX();
     this.stadium.updateAtmosphere(this.elapsed, isRaceActive && leaderDistRem <= 40);
+
+    // Cinematic DoF (drone/intro/photo-finish) & sprint speed motion blur
+    const dofOn =
+      this.fsm.current === 'TITLE' ||
+      this.fsm.current === 'INTRO_FLYOVER' ||
+      this.fsm.current === 'ATHLETE_INTROS' ||
+      this.fsm.current === 'PHOTO_FINISH' ||
+      this.camDirector.mode === 'drone';
+    const dofAmt = this.gearPreviewOpen ? 0.25 : dofOn ? 0.42 : 0.0;
+    const motionAmt = isRaceActive && playerSpeed > 8.6 ? clamp((playerSpeed - 8.6) / 3.0, 0, 0.42) : 0.0;
+    this.gfx.setPostEffects(dofAmt, motionAmt);
 
     // Track dynamic shadow frustum onto pack center anywhere around the oval
     const packX = this.replayActive ? 98 : this.race.getPackCenterX();
@@ -1070,6 +1127,7 @@ export class Game {
       phaseTime: this.fsm.timeInState,
       simTime: this.race.simTime,
       isDistance: this.race.isDistance,
+      venueId: this.settings.venueId,
       leadX: this.race.getLeaderX(),
       packX,
       packZ: this.race.getPackCenterZ(),

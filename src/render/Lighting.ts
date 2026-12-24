@@ -24,15 +24,16 @@ export class Lighting {
 
     // Key sun / floodlight
     this.keyLight = new THREE.DirectionalLight(0xfff1dc, 3.0);
-    this.keyLight.castShadow = true;
+    this.keyLight.castShadow = gfx.quality.shadowsEnabled;
     const sz = gfx.quality.shadowSize;
     this.keyLight.shadow.mapSize.set(sz, sz);
     this.keyLight.shadow.camera.near = 1;
-    this.keyLight.shadow.camera.far = 200;
-    this.keyLight.shadow.camera.left = -22;
-    this.keyLight.shadow.camera.right = 22;
-    this.keyLight.shadow.camera.top = 22;
-    this.keyLight.shadow.camera.bottom = -22;
+    this.keyLight.shadow.camera.far = 220;
+    const frust = gfx.quality.tier === 'ultra' ? 28 : 22;
+    this.keyLight.shadow.camera.left = -frust;
+    this.keyLight.shadow.camera.right = frust;
+    this.keyLight.shadow.camera.top = frust;
+    this.keyLight.shadow.camera.bottom = -frust;
     this.keyLight.shadow.bias = -0.0002;
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
@@ -94,7 +95,7 @@ export class Lighting {
       this.sky.visible = true;
       this.stars.visible = false;
       this.scene.background = new THREE.Color(0x88b4e0);
-      this.scene.fog = new THREE.Fog(0xbfd3e6, 220, 900);
+      this.scene.fog = new THREE.Fog(0xbfd3e6, 260, 1280);
 
       this.keyLight.color.setHex(0xfff1dc);
       this.keyLight.intensity = 2.65;
@@ -120,7 +121,7 @@ export class Lighting {
       this.sky.visible = true;
       this.stars.visible = false;
       this.scene.background = new THREE.Color(0xdc9e6c);
-      this.scene.fog = new THREE.Fog(0xd8a882, 185, 760);
+      this.scene.fog = new THREE.Fog(0xd8a882, 220, 1080);
 
       this.keyLight.color.setHex(0xffbe7d);
       this.keyLight.intensity = 2.6;
@@ -147,7 +148,7 @@ export class Lighting {
       this.sky.visible = false;
       this.stars.visible = false;
       this.scene.background = new THREE.Color(0xa6b2be);
-      this.scene.fog = new THREE.Fog(0xb2bdc8, 175, 680);
+      this.scene.fog = new THREE.Fog(0xb2bdc8, 210, 1020);
 
       this.keyLight.color.setHex(0xeef2f6);
       this.keyLight.intensity = 1.75;
@@ -175,7 +176,7 @@ export class Lighting {
       this.sky.visible = false;
       this.stars.visible = true;
       this.scene.background = new THREE.Color(0x050914);
-      this.scene.fog = new THREE.Fog(0x070d1c, 165, 620);
+      this.scene.fog = new THREE.Fog(0x070d1c, 220, 1050);
 
       this.keyLight.color.setHex(0xeef4ff);
       this.keyLight.intensity = 2.6;

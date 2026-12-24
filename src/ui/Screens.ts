@@ -205,7 +205,7 @@ export class Screens {
                 ${EVENT_IDS.map((id) => {
                   const ev = EVENTS[id];
                   const pb = readSavedPB(id);
-                  const sub = ev.kind === 'sprint' ? 'BLOCK START' : id === '400m' ? '1-LAP STAGGER' : id === '800m' ? '1-TURN STAGGER' : 'WATERFALL';
+                  const sub = id === '100m' ? 'BLOCK START' : id === '400m' ? 'BLOCK • 2-TURN STAGGER' : id === '800m' ? '1-TURN STAGGER' : 'WATERFALL';
                   return `
                     <button type="button" class="v2-event-pill" data-event="${id}">
                       <span class="v2-ev-dist tabular">${id.toUpperCase()}</span>
@@ -385,10 +385,11 @@ export class Screens {
           <div class="v2-modal-body">
             <div class="ea-card">
               <div class="ea-section-label">GRAPHICS QUALITY (APPLIES NEXT LOAD)</div>
-              <div class="ea-seg-group">
+              <div class="ea-seg-group v2-wrap">
+                <button type="button" class="ea-seg-btn" data-quality="ultra">ULTRA (RTX)</button>
                 <button type="button" class="ea-seg-btn" data-quality="high">HIGH</button>
                 <button type="button" class="ea-seg-btn" data-quality="medium">MEDIUM</button>
-                <button type="button" class="ea-seg-btn" data-quality="low">LOW</button>
+                <button type="button" class="ea-seg-btn" data-quality="mobile">MOBILE (60FPS)</button>
               </div>
             </div>
 

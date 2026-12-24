@@ -28,6 +28,7 @@ import {
   DistanceStats,
   integrateDistance,
   TacticalProfile,
+  triggerDistanceBlockStart,
   updateDistanceDrafting,
 } from './DistancePhysics';
 import {
@@ -122,6 +123,7 @@ export class Race {
   readonly event: EventMeta;
   readonly eventId: EventId;
   readonly isDistance: boolean;
+  readonly usesBlocks: boolean;
   readonly startCourse: number;
   readonly seed: number;
   readonly rng: Rng;
@@ -146,6 +148,7 @@ export class Race {
     this.eventId = settings.eventId;
     this.event = EVENTS[this.eventId];
     this.isDistance = this.event.kind === 'distance';
+    this.usesBlocks = Boolean(this.event.usesBlocks);
     this.allowRareDistress = settings.allowRareDistress ?? true;
     this.startCourse = this.isDistance
       ? (((FINISH_COURSE - this.event.distance) % OVAL_LAP) + OVAL_LAP) % OVAL_LAP
@@ -344,11 +347,30 @@ export class Race {
     this.recorder.reset();
     for (const r of this.runners) {
       r.ai?.reset(0);
-      r.distState.started = true;
-      r.distState.v = 1.4;
-      r.distState.reaction = r.isPlayer ? 0.14 : this.rng.range(0.14, 0.24);
+      if (this.eventId === '400m') {
+        // 400m authentic block launch: AI reacts in 0.13–0.22s; player waits for launch press (or 0.38s auto-release)
+        r.distState.started = false;
+        r.distState.v = 0;
+        r.distState.reaction = null;
+        r.posture = 'set';
+        if (!r.isPlayer) {
+          r.distState.reaction = this.rng.range(0.135, 0.225);
+        }
+      } else {
+        r.distState.started = true;
+        r.distState.v = 1.4;
+        r.distState.reaction = r.isPlayer ? 0.14 : this.rng.range(0.14, 0.24);
+      }
     }
     this.captureSample();
+  }
+
+  playerBlockLaunch(simTime: number): boolean {
+    if (this.eventId !== '400m') return false;
+    if (this.player.distState.started || this.player.distState.dq) return false;
+    triggerDistanceBlockStart(this.player.distState, simTime);
+    this.player.posture = 'run';
+    return true;
   }
 
   playerStep(foot: Foot, simTime: number, cb?: RaceCallbacks): StepResult {
@@ -401,6 +423,14 @@ export class Race {
           ? (playerDistControls ?? { effortUp: false, effortDown: false, laneOut: false, laneIn: false, surge: false })
           : computeDistanceAIControls(r.distState, r.distAi!, this.event.distance);
 
+        if (this.eventId === '400m' && this.running && !r.distState.started && !r.distState.dq) {
+          if (!r.isPlayer && r.distState.reaction != null && this.simTime >= r.distState.reaction) {
+            triggerDistanceBlockStart(r.distState, r.distState.reaction);
+          } else if (r.isPlayer && this.simTime >= 0.38) {
+            triggerDistanceBlockStart(r.distState, 0.38);
+          }
+        }
+
         const onCurveNow = isOnCurve(this.startCourse + r.distState.x);
         const crossed = integrateDistance(r.distState, r.distStats, controls, this.event.distance, dt, onCurveNow);
         if (crossed) {
@@ -417,7 +447,7 @@ export class Race {
           stepPostRace(r.postRace, r.distState.v, dt);
           r.posture = r.distState.v > 0.7 ? 'decel' : 'stand';
         } else if (this.running) {
-          r.posture = 'run';
+          r.posture = r.distState.started ? 'run' : 'set';
         }
 
         if (!r.distState.dq && r.distState.x > leaderX) {

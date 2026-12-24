@@ -265,19 +265,19 @@ export class ProceduralGait {
       }
 
       // Authentic Starting-Block ON YOUR MARKS (rear knee down, fingers spread behind line!)
-      this.setTarget('spine', 1.48 * 0.55 * SIGN.spineLean, 0, 0);
-      this.setTarget('spine1', 1.48 * 0.35 * SIGN.spineLean, 0, 0);
-      this.setTarget('neck', -0.66 * SIGN.neckLean, 0, 0);
-      this.setTarget('leftupleg', 1.56 * SIGN.hipFlex, 0, 0);
-      this.setTarget('leftleg', 1.92 * SIGN.kneeFlex, 0, 0);
-      this.setTarget('leftfoot', 0.28 * SIGN.anklePlantar, 0, 0);
-      this.setTarget('rightupleg', 0.94 * SIGN.hipFlex, 0, 0);
-      this.setTarget('rightleg', 2.22 * SIGN.kneeFlex, 0, 0);
-      this.setTarget('rightfoot', 0.38 * SIGN.anklePlantar, 0, 0);
-      this.setTarget('leftarm', 1.58 * SIGN.shoulderFlex, 0, 0);
-      this.setTarget('rightarm', 1.58 * SIGN.shoulderFlex, 0, 0);
+      this.setTarget('spine', 1.56 * 0.55 * SIGN.spineLean, 0, 0);
+      this.setTarget('spine1', 1.56 * 0.35 * SIGN.spineLean, 0, 0);
+      this.setTarget('neck', -0.70 * SIGN.neckLean, 0, 0);
+      this.setTarget('leftupleg', 1.62 * SIGN.hipFlex, 0, 0);
+      this.setTarget('leftleg', 1.96 * SIGN.kneeFlex, 0, 0);
+      this.setTarget('leftfoot', 0.36 * SIGN.anklePlantar, 0, 0);
+      this.setTarget('rightupleg', 0.96 * SIGN.hipFlex, 0, 0);
+      this.setTarget('rightleg', 2.28 * SIGN.kneeFlex, 0, 0);
+      this.setTarget('rightfoot', 0.44 * SIGN.anklePlantar, 0, 0);
+      this.setTarget('leftarm', 1.64 * SIGN.shoulderFlex, 0, 0);
+      this.setTarget('rightarm', 1.64 * SIGN.shoulderFlex, 0, 0);
       this.desiredHandPose = 'blocks';
-      this.tgtDrop = 0.56;
+      this.tgtDrop = 0.38;
       return;
     }
 
@@ -300,19 +300,19 @@ export class ProceduralGait {
       }
 
       // Authentic Starting-Block SET (hips high, rear knee lifted off track, hands planted!)
-      this.setTarget('spine', 1.36 * 0.55 * SIGN.spineLean, 0, 0);
-      this.setTarget('spine1', 1.36 * 0.35 * SIGN.spineLean, 0, 0);
-      this.setTarget('neck', -0.58 * SIGN.neckLean, 0, 0);
-      this.setTarget('leftupleg', 1.38 * SIGN.hipFlex, 0, 0);
-      this.setTarget('leftleg', 1.58 * SIGN.kneeFlex, 0, 0);
-      this.setTarget('leftfoot', 0.24 * SIGN.anklePlantar, 0, 0);
-      this.setTarget('rightupleg', 0.88 * SIGN.hipFlex, 0, 0);
-      this.setTarget('rightleg', 1.06 * SIGN.kneeFlex, 0, 0);
-      this.setTarget('rightfoot', 0.30 * SIGN.anklePlantar, 0, 0);
-      this.setTarget('leftarm', 1.48 * SIGN.shoulderFlex, 0, 0);
-      this.setTarget('rightarm', 1.48 * SIGN.shoulderFlex, 0, 0);
+      this.setTarget('spine', 1.42 * 0.55 * SIGN.spineLean, 0, 0);
+      this.setTarget('spine1', 1.42 * 0.35 * SIGN.spineLean, 0, 0);
+      this.setTarget('neck', -0.62 * SIGN.neckLean, 0, 0);
+      this.setTarget('leftupleg', 1.42 * SIGN.hipFlex, 0, 0);
+      this.setTarget('leftleg', 1.60 * SIGN.kneeFlex, 0, 0);
+      this.setTarget('leftfoot', 0.32 * SIGN.anklePlantar, 0, 0);
+      this.setTarget('rightupleg', 0.90 * SIGN.hipFlex, 0, 0);
+      this.setTarget('rightleg', 1.08 * SIGN.kneeFlex, 0, 0);
+      this.setTarget('rightfoot', 0.36 * SIGN.anklePlantar, 0, 0);
+      this.setTarget('leftarm', 1.54 * SIGN.shoulderFlex, 0, 0);
+      this.setTarget('rightarm', 1.54 * SIGN.shoulderFlex, 0, 0);
       this.desiredHandPose = 'blocks';
-      this.tgtDrop = 0.38;
+      this.tgtDrop = 0.22;
       return;
     }
 

@@ -17,6 +17,9 @@ export class Stadium {
   readonly floodBanks: THREE.Mesh[] = [];
   readonly floodHalos: THREE.Sprite[] = [];
   private readonly floodBeams: THREE.Mesh[] = [];
+  private volumetricsEnabled = true;
+  private isNightActive = false;
+  private hasTowerGlb = false;
   private readonly nightAccents: THREE.Mesh[] = [];
   private readonly nightPointLights: THREE.PointLight[] = [];
 
@@ -385,28 +388,78 @@ export class Stadium {
       win.position.set(x + 4.5, 17.6, 37.2);
       franklin.add(win);
     }
-    // Iconic classic blue & white infield safety rail hugging the inside oval kerb!
-    const railBlueMat = new THREE.MeshStandardMaterial({ color: 0x0b3a8c, roughness: 0.4, metalness: 0.45 });
-    const railWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.42, metalness: 0.25 });
-    const railPts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 16; i++) railPts.push(new THREE.Vector3(CURVE2_CX + (CURVE1_CX - CURVE2_CX) * (i / 16), 0.92, -0.7));
-    for (let i = 1; i <= 28; i++) {
-      const a = Math.PI / 2 - (Math.PI * i) / 28;
-      railPts.push(new THREE.Vector3(CURVE1_CX + Math.cos(a) * (CURVE_R - 0.7), 0.92, CURVE_CZ + Math.sin(a) * (CURVE_R - 0.7)));
+    // Iconic Franklin Field DOUBLE INNER RAIL setup (Penn Relays signature!)
+    const railBlueMat = new THREE.MeshStandardMaterial({ color: 0x011f5b, roughness: 0.42, metalness: 0.45 });
+    const railSteelMat = new THREE.MeshStandardMaterial({ color: 0xe6eaf0, roughness: 0.28, metalness: 0.80 });
+    const makeOvalCurve = (inset: number, y: number) => {
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= 18; i++) pts.push(new THREE.Vector3(CURVE2_CX + (CURVE1_CX - CURVE2_CX) * (i / 18), y, -inset));
+      for (let i = 1; i <= 32; i++) {
+        const a = Math.PI / 2 - (Math.PI * i) / 32;
+        pts.push(new THREE.Vector3(CURVE1_CX + Math.cos(a) * (CURVE_R - inset), y, CURVE_CZ + Math.sin(a) * (CURVE_R - inset)));
+      }
+      for (let i = 1; i <= 18; i++) pts.push(new THREE.Vector3(CURVE1_CX - (CURVE1_CX - CURVE2_CX) * (i / 18), y, BACK_Z + inset));
+      for (let i = 1; i <= 32; i++) {
+        const a = -Math.PI / 2 - (Math.PI * i) / 32;
+        pts.push(new THREE.Vector3(CURVE2_CX + Math.cos(a) * (CURVE_R - inset), y, CURVE_CZ + Math.sin(a) * (CURVE_R - inset)));
+      }
+      return new THREE.CatmullRomCurve3(pts, true);
+    };
+    // Rail 1: Inner oval curb safety rail (r = CURVE_R - 0.65m)
+    const rCurve1 = makeOvalCurve(0.65, 0.92);
+    franklin.add(new THREE.Mesh(new THREE.TubeGeometry(rCurve1, 180, 0.042, 6, true), railSteelMat));
+    // Rail 2: Franklin Field's signature EXTRA inner rail divider (double horizontal bars at r = CURVE_R - 2.10m!)
+    const rCurve2Top = makeOvalCurve(2.10, 0.88);
+    const rCurve2Mid = makeOvalCurve(2.10, 0.46);
+    franklin.add(new THREE.Mesh(new THREE.TubeGeometry(rCurve2Top, 180, 0.036, 6, true), railSteelMat));
+    franklin.add(new THREE.Mesh(new THREE.TubeGeometry(rCurve2Mid, 180, 0.026, 6, true), railSteelMat));
+
+    // GPU-Instanced Penn-blue stanchions for BOTH rails (2 draw calls total!)
+    const postGeo = new THREE.CylinderGeometry(0.036, 0.042, 0.94, 6);
+    const stanchionCount = 72;
+    const pInst1 = new THREE.InstancedMesh(postGeo, railBlueMat, stanchionCount);
+    const pInst2 = new THREE.InstancedMesh(postGeo, railBlueMat, stanchionCount);
+    const sDummy = new THREE.Object3D();
+    for (let i = 0; i < stanchionCount; i++) {
+      const p1 = rCurve1.getPoint(i / stanchionCount);
+      sDummy.position.set(p1.x, 0.47, p1.z);
+      sDummy.updateMatrix();
+      pInst1.setMatrixAt(i, sDummy.matrix);
+      const p2 = rCurve2Top.getPoint(i / stanchionCount);
+      sDummy.position.set(p2.x, 0.45, p2.z);
+      sDummy.updateMatrix();
+      pInst2.setMatrixAt(i, sDummy.matrix);
     }
-    for (let i = 1; i <= 16; i++) railPts.push(new THREE.Vector3(CURVE1_CX - (CURVE1_CX - CURVE2_CX) * (i / 16), 0.92, BACK_Z + 0.7));
-    for (let i = 1; i <= 28; i++) {
-      const a = -Math.PI / 2 - (Math.PI * i) / 28;
-      railPts.push(new THREE.Vector3(CURVE2_CX + Math.cos(a) * (CURVE_R - 0.7), 0.92, CURVE_CZ + Math.sin(a) * (CURVE_R - 0.7)));
-    }
-    const rCurve = new THREE.CatmullRomCurve3(railPts, true);
-    franklin.add(new THREE.Mesh(new THREE.TubeGeometry(rCurve, 160, 0.045, 6, true), railWhiteMat));
-    const postGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.94, 6);
-    for (let i = 0; i < 64; i++) {
-      const pt = rCurve.getPoint(i / 64);
-      const post = new THREE.Mesh(postGeo, railBlueMat);
-      post.position.set(pt.x, 0.47, pt.z);
-      franklin.add(post);
+    pInst1.instanceMatrix.needsUpdate = true;
+    pInst2.instanceMatrix.needsUpdate = true;
+    franklin.add(pInst1);
+    franklin.add(pInst2);
+
+    // Double-decker cantilevered upper tier (South & North) + dark concrete roof cap + East red-brick horseshoe bowl!
+    const fUpperDeckS = new THREE.Mesh(new THREE.BoxGeometry(standLen + 4, 8.2, 16), brickMat);
+    fUpperDeckS.position.set(standStartX + standLen / 2, 19.5, 34.5);
+    franklin.add(fUpperDeckS);
+    const fUpperRoofCap = new THREE.Mesh(new THREE.BoxGeometry(standLen + 4.8, 0.7, 16.8), new THREE.MeshStandardMaterial({ color: 0x262b33, roughness: 0.88 }));
+    fUpperRoofCap.position.set(standStartX + standLen / 2, 23.9, 34.5);
+    franklin.add(fUpperRoofCap);
+    const fUpperFascia = new THREE.Mesh(new THREE.BoxGeometry(standLen + 4.4, 1.35, 0.6), new THREE.MeshStandardMaterial({ color: 0x011f5b, roughness: 0.6 }));
+    fUpperFascia.position.set(standStartX + standLen / 2, 15.6, 26.2);
+    franklin.add(fUpperFascia);
+
+    // Curved East Horseshoe Red-Brick Colonnade around Turn 1!
+    const horseSegs = 22;
+    for (let i = 0; i <= horseSegs; i++) {
+      const a = Math.PI / 2 - (Math.PI * i) / horseSegs;
+      const hx = CURVE1_CX + Math.cos(a) * (CURVE_R + 17.5);
+      const hz = CURVE_CZ + Math.sin(a) * (CURVE_R + 17.5);
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(10.5, 19.0, 2.2), brickMat);
+      seg.position.set(hx, 9.5, hz);
+      seg.rotation.y = -a + Math.PI / 2;
+      franklin.add(seg);
+      const cornice = new THREE.Mesh(new THREE.BoxGeometry(10.8, 1.0, 2.8), limestoneMat);
+      cornice.position.set(hx, 19.3, hz);
+      cornice.rotation.y = -a + Math.PI / 2;
+      franklin.add(cornice);
     }
     // Historic brick clock tower
     const fTower = new THREE.Group();
@@ -713,7 +766,9 @@ export class Stadium {
     };
 
     if (tower) {
+      this.hasTowerGlb = true;
       for (const f of this.poleFallbacks) f.visible = false;
+      for (const b of this.floodBanks) b.visible = false;
       for (const [lx, lz] of lightCorners) {
         const t = tower.clone(true);
         t.position.set(lx, 0, lz);
@@ -872,7 +927,7 @@ export class Stadium {
     ctx.fillStyle = accentColor;
     ctx.fillRect(0, 0, 1024, 6);
     ctx.fillRect(0, 90, 1024, 6);
-    ctx.font = '900 38px "Arial Narrow", Arial, sans-serif';
+    ctx.font = '900 28px "Arial Narrow", Arial, sans-serif';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f8fafc';
@@ -899,16 +954,24 @@ export class Stadium {
     if (this.seatInst.instanceColor) this.seatInst.instanceColor.needsUpdate = true;
   }
 
+  setVolumetricsEnabled(enabled: boolean): void {
+    this.volumetricsEnabled = enabled;
+    for (const bm of this.floodBeams) {
+      bm.visible = this.isNightActive && enabled;
+    }
+  }
+
   setNightMode(isNight: boolean): void {
+    this.isNightActive = isNight;
     for (const b of this.floodBanks) {
-      b.visible = true;
+      b.visible = !this.hasTowerGlb;
       (b.material as THREE.MeshBasicMaterial).color.setHex(isNight ? 0xffffff : 0xc8d0da);
     }
     for (const h of this.floodHalos) {
       h.visible = isNight;
     }
     for (const bm of this.floodBeams) {
-      bm.visible = isNight;
+      bm.visible = isNight && this.volumetricsEnabled;
     }
     for (const ac of this.nightAccents) {
       ac.visible = isNight;

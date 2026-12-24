@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LANE_WIDTH, NUM_LANES, laneCenterZ } from '../game/data';
+import { EventId, LANE_WIDTH, NUM_LANES, VenueId, laneCenterZ } from '../game/data';
 
 export const TRACK_WIDTH = LANE_WIDTH * NUM_LANES; // 9.76 m
 export const CURVE_R = 36.5;
@@ -82,8 +82,8 @@ export function ovalPoint(courseMeters: number, laneFloat: number): OvalSample {
   };
 }
 
-/** Build a flat rectangular quad strip in the XZ plane with world-planar UVs (u=x/2, v=z/2). */
-function rectStrip(x0: number, x1: number, z0: number, z1: number, y: number): THREE.BufferGeometry {
+/** Build a flat rectangular quad strip in the XZ plane with world-planar Mondo UVs. */
+function rectStrip(x0: number, x1: number, z0: number, z1: number, y: number, tileM = 0.95): THREE.BufferGeometry {
   const positions = new Float32Array([
     x0, y, z0,
     x1, y, z0,
@@ -91,10 +91,10 @@ function rectStrip(x0: number, x1: number, z0: number, z1: number, y: number): T
     x0, y, z1,
   ]);
   const uvs = new Float32Array([
-    x0 / 1.15, z0 / 1.15,
-    x1 / 1.15, z0 / 1.15,
-    x1 / 1.15, z1 / 1.15,
-    x0 / 1.15, z1 / 1.15,
+    x0 / tileM, z0 / tileM,
+    x1 / tileM, z0 / tileM,
+    x1 / tileM, z1 / tileM,
+    x0 / tileM, z1 / tileM,
   ]);
   const indices = [0, 2, 1, 0, 3, 2];
   const geo = new THREE.BufferGeometry();
@@ -114,7 +114,8 @@ function arcStrip(
   aStart: number,
   aEnd: number,
   y: number,
-  segs = 64
+  segs = 96,
+  tileM = 0.95
 ): THREE.BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -130,7 +131,7 @@ function arcStrip(
     const ox = cx + rOuter * ca;
     const oz = cz + rOuter * sa;
     positions.push(ix, y, iz, ox, y, oz);
-    uvs.push(ix / 1.15, iz / 1.15, ox / 1.15, oz / 1.15);
+    uvs.push(ix / tileM, iz / tileM, ox / tileM, oz / tileM);
     if (i < segs) {
       const k = i * 2;
       indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
@@ -145,14 +146,14 @@ function arcStrip(
   return geo;
 }
 
-function makeLabelTexture(text: string, size = 256): THREE.CanvasTexture {
+function makeLabelTexture(text: string, size = 256, color = '#f4f4ee'): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, size, size);
-  ctx.fillStyle = '#f8f8f5';
-  ctx.font = `900 ${Math.floor(size * 0.68)}px "Arial Narrow", Arial, sans-serif`;
+  ctx.fillStyle = color;
+  ctx.font = `900 ${Math.floor(size * 0.66)}px "Arial Narrow", Arial, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, size / 2, size / 2 + size * 0.03);
@@ -161,17 +162,91 @@ function makeLabelTexture(text: string, size = 256): THREE.CanvasTexture {
   return tex;
 }
 
+/** Subtle worn chalk/rubber paint texture so painted lines blend organically into Mondo rubber. */
+function makePaintTexture(): THREE.CanvasTexture {
+  const s = 128;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#efefef';
+  ctx.fillRect(0, 0, s, s);
+  for (let i = 0; i < 650; i++) {
+    const x = (i * 47) % s;
+    const y = (i * 83) % s;
+    const a = 0.04 + ((i * 29) % 10) * 0.012;
+    ctx.fillStyle = `rgba(32, 26, 24, ${a.toFixed(3)})`;
+    ctx.fillRect(x, y, 2, 1 + (i % 3));
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Soft spike scuff / wear decal texture placed around start zones & turn apex. */
+function makeScuffDecalTexture(): THREE.CanvasTexture {
+  const s = 128;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, s, s);
+  const g = ctx.createRadialGradient(s / 2, s / 2, 6, s / 2, s / 2, s * 0.48);
+  g.addColorStop(0, 'rgba(18, 12, 12, 0.22)');
+  g.addColorStop(0.55, 'rgba(20, 14, 14, 0.09)');
+  g.addColorStop(1, 'rgba(20, 14, 14, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, s, s);
+  for (let i = 0; i < 40; i++) {
+    const x = 22 + ((i * 37) % 84);
+    const y = 20 + ((i * 53) % 88);
+    ctx.strokeStyle = 'rgba(10, 8, 8, 0.16)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + 8 + (i % 6), y + ((i % 3) - 1) * 2);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeContactShadowTexture(): THREE.CanvasTexture {
+  const s = 64;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(s / 2, s / 2, 2, s / 2, s / 2, s * 0.48);
+  g.addColorStop(0, 'rgba(6, 8, 12, 0.65)');
+  g.addColorStop(0.55, 'rgba(6, 8, 12, 0.24)');
+  g.addColorStop(1, 'rgba(6, 8, 12, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, s, s);
+  const tex = new THREE.CanvasTexture(c);
+  return tex;
+}
+
 export class Track {
   readonly group = new THREE.Group();
   readonly trees: THREE.InstancedMesh;
-  private readonly trackMat: THREE.MeshStandardMaterial;
+  private readonly trunks: THREE.InstancedMesh;
+  private readonly trackMat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
+  private readonly blockAnchors: THREE.Group[] = [];
+  private readonly speakerAnchors: THREE.Group[] = [];
   private readonly blockFallbacks: THREE.Object3D[] = [];
-  private readonly coneFallbacks: THREE.Object3D[] = [];
   private readonly pitFallback: THREE.Object3D[] = [];
   private readonly pvFallback: THREE.Object3D[] = [];
+  private readonly pennFieldGroup = new THREE.Group();
   private readonly gltfLoader = new GLTFLoader();
+  private currentEventId: EventId = '100m';
+  private outerTreesVisible = true;
+  private venueId: VenueId = 'hayward';
 
-  constructor(maxAniso: number) {
+  constructor(maxAniso: number, highDetailSurface = true) {
     this.group.name = 'track-complex';
 
     const texLoader = new THREE.TextureLoader();
@@ -188,35 +263,64 @@ export class Track {
     const normalMap = configureTile(texLoader.load('./textures/aaa/track/track_normal.png'), false, 1);
     const roughMap = configureTile(texLoader.load('./textures/aaa/track/track_roughness.png'), false, 1);
     const aoMap = configureTile(texLoader.load('./textures/aaa/track/track_ao.png'), false, 1);
+    const paintMap = makePaintTexture();
+    paintMap.anisotropy = maxAniso;
 
-    this.trackMat = new THREE.MeshStandardMaterial({
-      color: 0xb2402f, // Venue-tinted neutral-calibrated Mondo WS rubber
-      map: albedoMap,
-      normalMap,
-      normalScale: new THREE.Vector2(0.56, 0.56),
-      roughnessMap: roughMap,
-      aoMap,
-      aoMapIntensity: 0.55,
-      roughness: 1.0,
-      metalness: 0.04,
-      side: THREE.DoubleSide,
-    });
+    // Hyper-realistic Mondo synthetic rubber PBR surface
+    this.trackMat = highDetailSurface
+      ? new THREE.MeshPhysicalMaterial({
+          color: 0xb2402f,
+          map: albedoMap,
+          normalMap,
+          normalScale: new THREE.Vector2(0.64, 0.64),
+          roughnessMap: roughMap,
+          aoMap,
+          aoMapIntensity: 0.60,
+          roughness: 1.0,
+          metalness: 0.04,
+          clearcoat: 0.14,
+          clearcoatRoughness: 0.54,
+          side: THREE.DoubleSide,
+        })
+      : new THREE.MeshStandardMaterial({
+          color: 0xb2402f,
+          map: albedoMap,
+          normalMap,
+          normalScale: new THREE.Vector2(0.52, 0.52),
+          roughnessMap: roughMap,
+          aoMap,
+          aoMapIntensity: 0.45,
+          roughness: 1.0,
+          metalness: 0.03,
+          side: THREE.DoubleSide,
+        });
 
     const apronMat = new THREE.MeshStandardMaterial({
-      color: 0x4a4f57,
-      roughness: 0.95,
+      color: 0x454a52,
+      roughness: 0.94,
       metalness: 0.02,
       side: THREE.DoubleSide,
     });
 
-    const lineMat = new THREE.MeshStandardMaterial({
-      color: 0xf4f4f0,
-      roughness: 0.5,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-      side: THREE.DoubleSide,
-    });
+    // Painted-in regulation line materials (inherit rubber normal grain so paint looks applied, not floating!)
+    const makeLineMat = (color: number, polyOffset = -1) =>
+      new THREE.MeshStandardMaterial({
+        color,
+        map: paintMap,
+        normalMap,
+        normalScale: new THREE.Vector2(0.32, 0.32),
+        roughness: 0.68,
+        metalness: 0.02,
+        polygonOffset: true,
+        polygonOffsetFactor: polyOffset,
+        polygonOffsetUnits: polyOffset,
+        side: THREE.DoubleSide,
+      });
+
+    const lineMat = makeLineMat(0xf4f4ee, -1);
+    const greenBreakMat = makeLineMat(0x16a34a, -2);
+    const goldStaggerMat = makeLineMat(0xf5c418, -2);
+    const blueZoneMat = makeLineMat(0x2563eb, -2);
 
     const addFlat = (geo: THREE.BufferGeometry, mat: THREE.Material, receive = true) => {
       if (geo.attributes.uv && !geo.attributes.uv1) {
@@ -234,7 +338,7 @@ export class Track {
     addFlat(rectStrip(CURVE2_CX, CURVE1_CX, BACK_Z - TRACK_WIDTH, BACK_Z, 0.0), this.trackMat);
     addFlat(arcStrip(CURVE2_CX, CURVE_CZ, CURVE_R, CURVE_R + TRACK_WIDTH, -Math.PI / 2, -Math.PI * 1.5, 0.0, 128), this.trackMat);
 
-    // 2. Concrete apron (outside lane 8 and 1m inside kerb)
+    // 2. Concrete apron (outside lane 8 and 1.2m inside kerb)
     addFlat(rectStrip(-12, 127, TRACK_WIDTH, 12.5, -0.005), apronMat);
     addFlat(rectStrip(-12, 127, -1.2, 0, -0.005), apronMat);
     addFlat(arcStrip(CURVE1_CX, CURVE_CZ, CURVE_R + TRACK_WIDTH, CURVE_R + TRACK_WIDTH + 2.74, Math.PI / 2, -Math.PI / 2, -0.005, 128), apronMat);
@@ -244,24 +348,40 @@ export class Track {
     addFlat(arcStrip(CURVE2_CX, CURVE_CZ, CURVE_R + TRACK_WIDTH, CURVE_R + TRACK_WIDTH + 2.74, -Math.PI / 2, -Math.PI * 1.5, -0.005, 128), apronMat);
     addFlat(arcStrip(CURVE2_CX, CURVE_CZ, CURVE_R - 1.2, CURVE_R, -Math.PI / 2, -Math.PI * 1.5, -0.005, 128), apronMat);
 
-    // 3. Lane lines (0.05m wide mesh strips at y=0.003) — 96-segment curves
+    // 3. Lane lines (0.05m wide painted strips at y=0.003) — 112-segment curves
     const lw = 0.05;
     for (let i = 0; i <= NUM_LANES; i++) {
       const z = i * LANE_WIDTH;
       addFlat(rectStrip(-10, 125, z - lw / 2, z + lw / 2, 0.003), lineMat, false);
 
       const r = CURVE_R + i * LANE_WIDTH;
-      addFlat(arcStrip(CURVE1_CX, CURVE_CZ, r - lw / 2, r + lw / 2, Math.PI / 2, -Math.PI / 2, 0.003, 96), lineMat, false);
+      addFlat(arcStrip(CURVE1_CX, CURVE_CZ, r - lw / 2, r + lw / 2, Math.PI / 2, -Math.PI / 2, 0.003, 112), lineMat, false);
       const bz = BACK_Z - i * LANE_WIDTH;
       addFlat(rectStrip(CURVE2_CX, CURVE1_CX, bz - lw / 2, bz + lw / 2, 0.003), lineMat, false);
-      addFlat(arcStrip(CURVE2_CX, CURVE_CZ, r - lw / 2, r + lw / 2, -Math.PI / 2, -Math.PI * 1.5, 0.003, 96), lineMat, false);
+      addFlat(arcStrip(CURVE2_CX, CURVE_CZ, r - lw / 2, r + lw / 2, -Math.PI / 2, -Math.PI * 1.5, 0.003, 112), lineMat, false);
+    }
+
+    // 10m straightaway distance tick marks along Lane 1 & Lane 8 edges
+    for (let xm = 10; xm <= 90; xm += 10) {
+      addFlat(rectStrip(xm - 0.018, xm + 0.018, 0.05, 0.30, 0.0042), lineMat, false);
+      addFlat(rectStrip(xm - 0.018, xm + 0.018, TRACK_WIDTH - 0.30, TRACK_WIDTH - 0.05, 0.0042), lineMat, false);
     }
 
     // Start line (x=0) & Finish line (x=100)
-    addFlat(rectStrip(-0.025, 0.025, 0, TRACK_WIDTH, 0.005), lineMat, false);
-    addFlat(rectStrip(99.975, 100.025, 0, TRACK_WIDTH, 0.005), lineMat, false);
+    addFlat(rectStrip(-0.03, 0.03, 0, TRACK_WIDTH, 0.005), lineMat, false);
+    addFlat(rectStrip(99.97, 100.03, 0, TRACK_WIDTH, 0.005), lineMat, false);
 
-    // Curved waterfall start arc for 800m / distance events near the home straight entrance
+    // Subtle checkered finish strip
+    const darkLineMat = makeLineMat(0x111214, -1);
+    for (let k = 0; k < 16; k++) {
+      if (k % 2 === 0) {
+        const z0 = (k / 16) * TRACK_WIDTH;
+        const z1 = ((k + 1) / 16) * TRACK_WIDTH;
+        addFlat(rectStrip(100.03, 100.14, z0, z1, 0.004), darkLineMat, false);
+      }
+    }
+
+    // Curved waterfall start arc for 1500m / 5000m events
     const wfPts: number[] = [];
     const wfIdx: number[] = [];
     for (let i = 0; i <= 16; i++) {
@@ -280,40 +400,85 @@ export class Track {
     wfGeo.computeVertexNormals();
     addFlat(wfGeo, lineMat, false);
 
-    // 800m One-Turn Stagger start ticks (lanes 1..8) near Turn 1 entrance
-    const start800Course = (((FINISH_COURSE - 800) % OVAL_LAP) + OVAL_LAP) % OVAL_LAP;
-    const greenBreakMat = new THREE.MeshStandardMaterial({
-      color: 0x16a34a,
-      roughness: 0.55,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-      side: THREE.DoubleSide,
-    });
-    for (let lane = 1; lane <= NUM_LANES; lane++) {
-      const c = start800Course + oneTurnStaggerCourse(lane);
-      const pt = ovalPoint(c, lane);
-      const tick = new THREE.Mesh(new THREE.PlaneGeometry(0.12, LANE_WIDTH - 0.14), greenBreakMat);
+    // Helper: painted tick/arrow perpendicular to lane direction
+    const addCourseTick = (course: number, lane: number, mat: THREE.Material, thick = 0.065, widthScale = 0.92) => {
+      const pt = ovalPoint(course, lane);
+      const tick = new THREE.Mesh(new THREE.PlaneGeometry(thick, LANE_WIDTH * widthScale), mat);
       tick.rotation.order = 'YXZ';
       tick.rotation.x = -Math.PI / 2;
       tick.rotation.y = pt.heading;
-      tick.position.set(pt.x, 0.0055, pt.z);
+      tick.position.set(pt.x, 0.0054, pt.z);
       this.group.add(tick);
+      return pt;
+    };
+
+    const addExchangeTriangle = (course: number, lane: number, mat: THREE.Material, dir: 1 | -1) => {
+      const pt = ovalPoint(course, lane);
+      const triShape = new THREE.Shape();
+      triShape.moveTo(0.28 * dir, 0);
+      triShape.lineTo(-0.22 * dir, 0.24);
+      triShape.lineTo(-0.22 * dir, -0.24);
+      triShape.closePath();
+      const tri = new THREE.Mesh(new THREE.ShapeGeometry(triShape), mat);
+      tri.rotation.order = 'YXZ';
+      tri.rotation.x = -Math.PI / 2;
+      tri.rotation.y = pt.heading;
+      tri.position.set(pt.x, 0.0052, pt.z);
+      this.group.add(tri);
+    };
+
+    // 400m FULL TWO-TURN STAGGER START LINES (lanes 1..8) + painted lane numbers behind each stagger!
+    const start400Course = (((FINISH_COURSE - 400) % OVAL_LAP) + OVAL_LAP) % OVAL_LAP;
+    for (let lane = 1; lane <= NUM_LANES; lane++) {
+      const c = start400Course + oneTurnStaggerCourse(lane) * 2;
+      addCourseTick(c, lane, lineMat, 0.075, 0.96);
+      addCourseTick(c + 0.07, lane, goldStaggerMat, 0.04, 0.92);
+
+      // Painted lane number 1.35m behind each 400m stagger
+      const np = ovalPoint(c - 1.55, lane);
+      const lTex = makeLabelTexture(String(lane), 128, '#f8fafc');
+      const lPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.68, 0.68),
+        new THREE.MeshBasicMaterial({ map: lTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 })
+      );
+      lPlane.rotation.order = 'YXZ';
+      lPlane.rotation.x = -Math.PI / 2;
+      lPlane.rotation.y = np.heading - Math.PI / 2;
+      lPlane.position.set(np.x, 0.0062, np.z);
+      this.group.add(lPlane);
     }
 
-    // Green/white Turn-1 breakline across lanes 1..8 + 3D break cones along inner edge
-    for (const [offset, mat] of [
-      [-0.04, greenBreakMat],
-      [0.04, lineMat],
-    ] as const) {
-      const brkPts: number[] = [];
-      const brkIdx: number[] = [];
-      for (let i = 0; i <= 8; i++) {
-        const pt = ovalPoint(BREAKLINE_COURSE + offset, 0.5 + i);
-        brkPts.push(pt.x, 0.006, pt.z);
+    // 800m One-Turn Stagger start ticks (lanes 1..8)
+    const start800Course = (((FINISH_COURSE - 800) % OVAL_LAP) + OVAL_LAP) % OVAL_LAP;
+    for (let lane = 1; lane <= NUM_LANES; lane++) {
+      const c = start800Course + oneTurnStaggerCourse(lane);
+      addCourseTick(c, lane, greenBreakMat, 0.09, 0.92);
+    }
+
+    // 4×100m YELLOW Exchange Zone Triangles (zones at 100m, 200m, 300m prior to finish)
+    for (const backDist of [100, 200, 300]) {
+      const zoneMid = (((FINISH_COURSE - backDist) % OVAL_LAP) + OVAL_LAP) % OVAL_LAP;
+      for (let lane = 1; lane <= NUM_LANES; lane++) {
+        const stag = backDist >= 200 ? oneTurnStaggerCourse(lane) : 0;
+        addExchangeTriangle(zoneMid - 10 + stag, lane, goldStaggerMat, 1);
+        addExchangeTriangle(zoneMid + 10 + stag, lane, goldStaggerMat, -1);
       }
+    }
+
+    // 4×400m BLUE Exchange Zone Triangles bracketing the home-straight start/finish (x=90..110 equivalent)
+    for (let lane = 1; lane <= NUM_LANES; lane++) {
+      addExchangeTriangle(FINISH_COURSE - 10, lane, blueZoneMat, 1);
+      addExchangeTriangle(FINISH_COURSE + 10, lane, blueZoneMat, -1);
+    }
+
+    // Green/white Turn-1 breakline across lanes 1..8
+    for (const [offset, mat] of [
+      [-0.045, greenBreakMat],
+      [0.045, lineMat],
+    ] as const) {
       const brkGeo = new THREE.BufferGeometry();
       const bVerts: number[] = [];
+      const brkIdx: number[] = [];
       for (let i = 0; i < 8; i++) {
         const a = ovalPoint(BREAKLINE_COURSE + offset - 0.04, 0.5 + i);
         const b = ovalPoint(BREAKLINE_COURSE + offset + 0.04, 0.5 + i);
@@ -323,43 +488,41 @@ export class Track {
         const k = i * 4;
         brkIdx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
       }
-      void brkPts;
       brkGeo.setAttribute('position', new THREE.Float32BufferAttribute(bVerts, 3));
       brkGeo.setIndex(brkIdx);
       brkGeo.computeVertexNormals();
       addFlat(brkGeo, mat, false);
     }
 
-    const coneGeo = new THREE.ConeGeometry(0.11, 0.28, 10);
-    const coneMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 });
-    for (let i = 0; i <= 6; i++) {
-      const pt = ovalPoint(BREAKLINE_COURSE - 18 + i * 3, 0.72);
-      const cone = new THREE.Mesh(coneGeo, coneMat);
-      cone.position.set(pt.x, 0.14, pt.z);
-      cone.castShadow = true;
-      this.coneFallbacks.push(cone);
-      this.group.add(cone);
-    }
-    for (let i = 0; i < 4; i++) {
-      const pt = ovalPoint(BREAKLINE_COURSE + i * 1.4, 8.65);
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 12), coneMat);
-      cone.position.set(pt.x, 0.21, pt.z);
-      cone.castShadow = true;
-      this.coneFallbacks.push(cone);
-      this.group.add(cone);
+    // Subtle spike-scuff wear decals at 100m start, 400m start zone, and Turn 1 apex
+    const scuffMat = new THREE.MeshBasicMaterial({
+      map: makeScuffDecalTexture(),
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.72,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
+    for (let lane = 1; lane <= NUM_LANES; lane++) {
+      const sc100 = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.9), scuffMat);
+      sc100.rotation.x = -Math.PI / 2;
+      sc100.position.set(0.35, 0.0046, laneCenterZ(lane));
+      this.group.add(sc100);
+
+      const c400 = start400Course + oneTurnStaggerCourse(lane) * 2 + 0.45;
+      const p400 = ovalPoint(c400, lane);
+      const sc400 = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.85), scuffMat);
+      sc400.rotation.order = 'YXZ';
+      sc400.rotation.x = -Math.PI / 2;
+      sc400.rotation.y = p400.heading;
+      sc400.position.set(p400.x, 0.0046, p400.z);
+      this.group.add(sc400);
     }
 
-    // Subtle checkered edge at finish line for broadcast crispness
-    const darkLineMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6, side: THREE.DoubleSide });
-    for (let k = 0; k < 16; k++) {
-      if (k % 2 === 0) {
-        const z0 = (k / 16) * TRACK_WIDTH;
-        const z1 = ((k + 1) / 16) * TRACK_WIDTH;
-        addFlat(rectStrip(100.025, 100.14, z0, z1, 0.004), darkLineMat, false);
-      }
-    }
+    // GPU-INSTANCED Regulation Track Cones + Grounded Contact Shadows (2 draw calls total!)
+    this.buildInstancedCones();
 
-    // 4. Lane numbers 1..8 at x=101.5 readable from start side
+    // 4. Lane numbers 1..8 at Finish (x=101.5) & Start (x=-1.65)
     for (let lane = 1; lane <= NUM_LANES; lane++) {
       const numTex = makeLabelTexture(String(lane));
       const numMat = new THREE.MeshBasicMaterial({
@@ -367,13 +530,19 @@ export class Track {
         transparent: true,
         depthWrite: false,
         polygonOffset: true,
-        polygonOffsetFactor: -2,
+        polygonOffsetFactor: -3,
       });
-      const plane = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), numMat);
-      plane.rotation.x = -Math.PI / 2;
-      plane.rotation.z = -Math.PI / 2; // face toward -X (start)
-      plane.position.set(101.5, 0.006, laneCenterZ(lane));
-      this.group.add(plane);
+      const finPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), numMat);
+      finPlane.rotation.x = -Math.PI / 2;
+      finPlane.rotation.z = -Math.PI / 2;
+      finPlane.position.set(101.5, 0.006, laneCenterZ(lane));
+      this.group.add(finPlane);
+
+      const stPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.75), numMat);
+      stPlane.rotation.x = -Math.PI / 2;
+      stPlane.rotation.z = -Math.PI / 2;
+      stPlane.position.set(-1.65, 0.006, laneCenterZ(lane));
+      this.group.add(stPlane);
     }
 
     // "100" start tick label
@@ -384,54 +553,54 @@ export class Track {
     );
     start100.rotation.x = -Math.PI / 2;
     start100.rotation.z = -Math.PI / 2;
-    start100.position.set(-1.35, 0.006, laneCenterZ(4));
+    start100.position.set(-2.45, 0.006, laneCenterZ(4));
     this.group.add(start100);
 
-    // 5. Aluminum kerb tube along inside of oval (y=0.05, r=0.025)
-    const kerbMat = new THREE.MeshStandardMaterial({ color: 0xd6dbe0, metalness: 0.85, roughness: 0.3 });
+    // 5. Aluminum inner kerb tube along inside of oval (y=0.05, r=0.025)
+    const kerbMat = new THREE.MeshStandardMaterial({ color: 0xd6dbe0, metalness: 0.85, roughness: 0.28 });
     const kerbPts: THREE.Vector3[] = [];
     for (let i = 0; i <= 16; i++) {
       const x = CURVE2_CX + (CURVE1_CX - CURVE2_CX) * (i / 16);
       kerbPts.push(new THREE.Vector3(x, 0.05, 0));
     }
-    for (let i = 1; i <= 36; i++) {
-      const a = Math.PI / 2 - (Math.PI * i) / 36;
+    for (let i = 1; i <= 48; i++) {
+      const a = Math.PI / 2 - (Math.PI * i) / 48;
       kerbPts.push(new THREE.Vector3(CURVE1_CX + Math.cos(a) * CURVE_R, 0.05, CURVE_CZ + Math.sin(a) * CURVE_R));
     }
     for (let i = 1; i <= 16; i++) {
       const x = CURVE1_CX - (CURVE1_CX - CURVE2_CX) * (i / 16);
       kerbPts.push(new THREE.Vector3(x, 0.05, BACK_Z));
     }
-    for (let i = 1; i <= 36; i++) {
-      const a = -Math.PI / 2 - (Math.PI * i) / 36;
+    for (let i = 1; i <= 48; i++) {
+      const a = -Math.PI / 2 - (Math.PI * i) / 48;
       kerbPts.push(new THREE.Vector3(CURVE2_CX + Math.cos(a) * CURVE_R, 0.05, CURVE_CZ + Math.sin(a) * CURVE_R));
     }
     const kerbCurve = new THREE.CatmullRomCurve3(kerbPts, true);
-    const kerbMesh = new THREE.Mesh(new THREE.TubeGeometry(kerbCurve, 180, 0.025, 8, true), kerbMat);
+    const kerbMesh = new THREE.Mesh(new THREE.TubeGeometry(kerbCurve, 220, 0.028, 8, true), kerbMat);
     kerbMesh.castShadow = true;
     kerbMesh.receiveShadow = true;
     this.group.add(kerbMesh);
 
-    // 6. Starting blocks in all 8 lanes at x=-0.6
+    // 6. Dynamic pooled starting blocks & lane speakers (repositioned for 100m OR 400m staggers!)
     this.buildStartingBlocks();
 
-    // 7. Infield mowed turf + field-event decorative venues
+    // 7. Infield mowed turf + field-event venues + optional Penn Relays midfield yard markings
     this.buildInfield(maxAniso, texLoader);
 
-    // 8. Outer ground plane (1200x1200)
+    // 8. Outer ground plane (1800x1800)
     const groundMat = new THREE.MeshStandardMaterial({
       color: 0x3a6434,
       roughness: 0.98,
       metalness: 0.0,
       side: THREE.DoubleSide,
     });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), groundMat);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), groundMat);
     ground.rotation.x = -Math.PI / 2;
-    ground.position.set(55, -0.05, -36);
+    ground.position.set(55, -0.06, -36);
     ground.receiveShadow = true;
     this.group.add(ground);
 
-    // 9. Distant ring of organic multi-tier foliage trees (NO conical primitives!)
+    // 9. Distant ring of organic multi-tier foliage trees (hidden on Franklin Field / Philadelphia!)
     const treeCount = 110;
     const crownA = new THREE.IcosahedronGeometry(3.8, 1);
     crownA.scale(1.15, 0.92, 1.05);
@@ -451,7 +620,7 @@ export class Track {
     const trunkGeo = new THREE.CylinderGeometry(0.42, 0.72, 7.5, 6);
     trunkGeo.translate(0, 3.75, 0);
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x453528, roughness: 0.96 });
-    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+    this.trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
 
     const dummy = new THREE.Object3D();
     const treeColor = new THREE.Color();
@@ -464,18 +633,109 @@ export class Track {
       dummy.rotation.y = (i * 1.7) % (Math.PI * 2);
       dummy.updateMatrix();
       this.trees.setMatrixAt(i, dummy.matrix);
-      trunks.setMatrixAt(i, dummy.matrix);
+      this.trunks.setMatrixAt(i, dummy.matrix);
       treeColor.setHex(i % 3 === 0 ? 0x24482a : i % 3 === 1 ? 0x2d5832 : 0x1f3f26);
       this.trees.setColorAt(i, treeColor);
     }
     this.trees.instanceMatrix.needsUpdate = true;
     if (this.trees.instanceColor) this.trees.instanceColor.needsUpdate = true;
-    trunks.instanceMatrix.needsUpdate = true;
-    this.group.add(trunks);
+    this.trunks.instanceMatrix.needsUpdate = true;
+    this.group.add(this.trunks);
     this.group.add(this.trees);
 
     // 10. Load modular AAA GLB track & field props asynchronously
     void this.loadModularProps();
+  }
+
+  private buildInstancedCones(): void {
+    // Regulation matte orange cone + white collar base merged into 1 single draw call
+    const base = new THREE.BoxGeometry(0.24, 0.024, 0.24);
+    base.translate(0, 0.012, 0);
+    const body = new THREE.ConeGeometry(0.105, 0.27, 12);
+    body.translate(0, 0.145, 0);
+    const collar = new THREE.CylinderGeometry(0.056, 0.072, 0.05, 12);
+    collar.translate(0, 0.19, 0);
+
+    const baseCol = new Float32Array(base.attributes.position.count * 3).fill(0);
+    const bodyCol = new Float32Array(body.attributes.position.count * 3);
+    const colCol = new Float32Array(collar.attributes.position.count * 3);
+    for (let i = 0; i < base.attributes.position.count; i++) {
+      baseCol[i * 3] = 0.09; baseCol[i * 3 + 1] = 0.09; baseCol[i * 3 + 2] = 0.10;
+    }
+    for (let i = 0; i < body.attributes.position.count; i++) {
+      bodyCol[i * 3] = 0.96; bodyCol[i * 3 + 1] = 0.36; bodyCol[i * 3 + 2] = 0.05;
+    }
+    for (let i = 0; i < collar.attributes.position.count; i++) {
+      colCol[i * 3] = 0.96; colCol[i * 3 + 1] = 0.97; colCol[i * 3 + 2] = 0.98;
+    }
+    base.setAttribute('color', new THREE.BufferAttribute(baseCol, 3));
+    body.setAttribute('color', new THREE.BufferAttribute(bodyCol, 3));
+    collar.setAttribute('color', new THREE.BufferAttribute(colCol, 3));
+
+    const coneGeo = mergeGeometries([base, body, collar], false)!;
+    base.dispose(); body.dispose(); collar.dispose();
+
+    // Collect regulation placements: both curves inner curb (every 4.5m) + breakline gate cones
+    const spots: Array<{ x: number; z: number; scale: number }> = [];
+    // East curve (Turn 1) inner curb
+    for (let d = 2.5; d <= CURVE_ARC_LEN - 2.5; d += 4.5) {
+      const pt = ovalPoint(FINISH_COURSE + d, 0.42);
+      spots.push({ x: pt.x, z: pt.z, scale: 1.0 });
+    }
+    // West curve (Turn 2) inner curb
+    for (let d = 2.5; d <= CURVE_ARC_LEN - 2.5; d += 4.5) {
+      const pt = ovalPoint(BREAKLINE_COURSE + OVAL_STRAIGHT + d, 0.42);
+      spots.push({ x: pt.x, z: pt.z, scale: 1.0 });
+    }
+    // Breakline approach inner cones + outer tall breakline marker cones
+    for (let i = 0; i <= 6; i++) {
+      const pt = ovalPoint(BREAKLINE_COURSE - 18 + i * 3, 0.65);
+      spots.push({ x: pt.x, z: pt.z, scale: 1.0 });
+    }
+    for (let i = 0; i < 4; i++) {
+      const pt = ovalPoint(BREAKLINE_COURSE + i * 1.4, 8.65);
+      spots.push({ x: pt.x, z: pt.z, scale: 1.42 });
+    }
+
+    const coneMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.78, // realistic matte plastic
+      metalness: 0.02,
+    });
+    const coneInst = new THREE.InstancedMesh(coneGeo, coneMat, spots.length);
+    coneInst.name = 'track-cones-instanced';
+    coneInst.castShadow = true;
+    coneInst.receiveShadow = true;
+
+    const shadowGeo = new THREE.PlaneGeometry(0.42, 0.42);
+    shadowGeo.rotateX(-Math.PI / 2);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: makeContactShadowTexture(),
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.65,
+    });
+    const shadowInst = new THREE.InstancedMesh(shadowGeo, shadowMat, spots.length);
+
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < spots.length; i++) {
+      const sp = spots[i];
+      dummy.position.set(sp.x, 0.0, sp.z);
+      dummy.scale.setScalar(sp.scale);
+      dummy.rotation.set(0, (i * 0.7) % Math.PI, 0);
+      dummy.updateMatrix();
+      coneInst.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(sp.x, 0.006, sp.z);
+      dummy.scale.setScalar(sp.scale);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      shadowInst.setMatrixAt(i, dummy.matrix);
+    }
+    coneInst.instanceMatrix.needsUpdate = true;
+    shadowInst.instanceMatrix.needsUpdate = true;
+    this.group.add(shadowInst);
+    this.group.add(coneInst);
   }
 
   private enableShadows(obj: THREE.Object3D): void {
@@ -494,10 +754,9 @@ export class Track {
         .then((g) => g.scene)
         .catch(() => null);
 
-    const [block, speaker, cone, waterJump, ljPit, pvVenue, throwCage] = await Promise.all([
+    const [block, speaker, waterJump, ljPit, pvVenue, throwCage] = await Promise.all([
       loadOne('starting_block.glb'),
       loadOne('lane_speaker.glb'),
-      loadOne('break_cone.glb'),
       loadOne('water_jump.glb'),
       loadOne('long_jump_pit.glb'),
       loadOne('pole_vault_venue.glb'),
@@ -506,37 +765,17 @@ export class Track {
 
     if (block) {
       for (const f of this.blockFallbacks) f.visible = false;
-      for (let lane = 1; lane <= NUM_LANES; lane++) {
+      for (let i = 0; i < NUM_LANES; i++) {
         const c = block.clone(true);
-        c.position.set(-0.55, 0.0, laneCenterZ(lane));
         this.enableShadows(c);
-        this.group.add(c);
+        this.blockAnchors[i].add(c);
       }
     }
     if (speaker) {
-      for (let lane = 1; lane <= NUM_LANES; lane++) {
+      for (let i = 0; i < NUM_LANES; i++) {
         const c = speaker.clone(true);
-        c.position.set(-1.18, 0.0, laneCenterZ(lane));
         this.enableShadows(c);
-        this.group.add(c);
-      }
-    }
-    if (cone) {
-      for (const f of this.coneFallbacks) f.visible = false;
-      for (let i = 0; i <= 6; i++) {
-        const pt = ovalPoint(BREAKLINE_COURSE - 18 + i * 3, 0.72);
-        const c = cone.clone(true);
-        c.position.set(pt.x, 0.0, pt.z);
-        this.enableShadows(c);
-        this.group.add(c);
-      }
-      for (let i = 0; i < 4; i++) {
-        const pt = ovalPoint(BREAKLINE_COURSE + i * 1.4, 8.65);
-        const c = cone.clone(true);
-        c.scale.setScalar(1.3);
-        c.position.set(pt.x, 0.0, pt.z);
-        this.enableShadows(c);
-        this.group.add(c);
+        this.speakerAnchors[i].add(c);
       }
     }
     if (waterJump) {
@@ -563,7 +802,7 @@ export class Track {
     if (throwCage) {
       const c = throwCage.clone(true);
       c.position.set(92.0, 0.0, -36.5);
-      c.rotation.y = Math.PI; // open toward -X infield
+      c.rotation.y = Math.PI;
       this.enableShadows(c);
       this.group.add(c);
     }
@@ -577,15 +816,17 @@ export class Track {
     const padGeo = new THREE.BoxGeometry(0.17, 0.13, 0.012);
 
     for (let lane = 1; lane <= NUM_LANES; lane++) {
-      const bg = new THREE.Group();
-      bg.position.set(-0.55, 0.0, laneCenterZ(lane));
+      const anchor = new THREE.Group();
+      anchor.name = `starting-block-lane-${lane}`;
+      const spkAnchor = new THREE.Group();
+      spkAnchor.name = `lane-speaker-lane-${lane}`;
 
+      const bg = new THREE.Group();
       const rail = new THREE.Mesh(railGeo, aluMat);
       rail.position.set(-0.1, 0.02, 0);
       rail.castShadow = true;
       bg.add(rail);
 
-      // Front (left foot) & Rear (right foot) pedals angled backward toward +X
       for (const [px, pz, tilt] of [
         [0.06, -0.11, -0.68],
         [-0.18, 0.11, -0.78],
@@ -602,24 +843,51 @@ export class Track {
         bg.add(pad);
       }
 
-      // Small angled weatherproof starting-block speaker box behind each lane
-      const spkMat = new THREE.MeshStandardMaterial({ color: 0x16191f, roughness: 0.55, metalness: 0.25 });
-      const grilleMat = new THREE.MeshStandardMaterial({ color: 0x5c6470, roughness: 0.38, metalness: 0.78 });
-      const spkBody = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.20, 0.22), spkMat);
-      spkBody.position.set(-0.63, 0.11, 0);
-      spkBody.rotation.z = 0.28;
-      spkBody.castShadow = true;
-      bg.add(spkBody);
-      const spkGrille = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.16), grilleMat);
-      spkGrille.position.set(-0.535, 0.125, 0);
-      spkGrille.rotation.order = 'YXZ';
-      spkGrille.rotation.y = Math.PI / 2;
-      spkGrille.rotation.x = -0.28;
-      bg.add(spkGrille);
-
+      anchor.add(bg);
       this.blockFallbacks.push(bg);
-      this.group.add(bg);
+      this.blockAnchors.push(anchor);
+      this.speakerAnchors.push(spkAnchor);
+      this.group.add(anchor);
+      this.group.add(spkAnchor);
     }
+
+    this.setStartingBlocksForEvent('100m');
+  }
+
+  /**
+   * Position interactive starting blocks & lane speakers cleanly for 100m straightaway,
+   * 400m staggered two-turn curves, or hide them completely for standing-start distance events!
+   */
+  setStartingBlocksForEvent(eventId: EventId): void {
+    this.currentEventId = eventId;
+    const show = eventId === '100m' || eventId === '400m';
+    const start400Course = (((FINISH_COURSE - 400) % OVAL_LAP) + OVAL_LAP) % OVAL_LAP;
+
+    for (let i = 0; i < NUM_LANES; i++) {
+      const lane = i + 1;
+      const ba = this.blockAnchors[i];
+      const sa = this.speakerAnchors[i];
+      if (!ba || !sa) continue;
+      ba.visible = show;
+      sa.visible = show;
+      if (!show) continue;
+
+      if (eventId === '100m') {
+        ba.position.set(-0.55, 0.0, laneCenterZ(lane));
+        ba.rotation.set(0, 0, 0);
+        sa.position.set(-1.18, 0.0, laneCenterZ(lane));
+        sa.rotation.set(0, 0, 0);
+      } else {
+        const c = start400Course + oneTurnStaggerCourse(lane) * 2;
+        const bp = ovalPoint(c - 0.55, lane);
+        const sp = ovalPoint(c - 1.18, lane);
+        ba.position.set(bp.x, 0.0, bp.z);
+        ba.rotation.set(0, bp.heading, 0);
+        sa.position.set(sp.x, 0.0, sp.z);
+        sa.rotation.set(0, sp.heading, 0);
+      }
+    }
+    void this.currentEventId;
   }
 
   private buildInfield(maxAniso: number, texLoader: THREE.TextureLoader): void {
@@ -650,7 +918,6 @@ export class Track {
       side: THREE.DoubleSide,
     });
 
-    // Build exact oval infield shape matching inner track kerb
     const shape = new THREE.Shape();
     shape.moveTo(CURVE2_CX, 0);
     shape.lineTo(CURVE1_CX, 0);
@@ -659,8 +926,7 @@ export class Track {
     shape.absarc(CURVE2_CX, CURVE_CZ, CURVE_R - 0.8, -Math.PI / 2, Math.PI / 2, true);
 
     const infieldGeo = new THREE.ShapeGeometry(shape, 48);
-    infieldGeo.rotateX(Math.PI / 2); // map shape (x,y) -> world (x,0,z)
-    // Normalize UVs to world meters
+    infieldGeo.rotateX(Math.PI / 2);
     const pos = infieldGeo.attributes.position;
     const uv = new Float32Array(pos.count * 2);
     for (let i = 0; i < pos.count; i++) {
@@ -674,13 +940,28 @@ export class Track {
     infield.receiveShadow = true;
     this.group.add(infield);
 
-    // Decorative field events inside infield
+    // Penn Relays-style infield football yard lines & subtle center turf crest (visible at Franklin Field!)
+    this.pennFieldGroup.name = 'franklin-penn-infield';
+    const ylMat = new THREE.MeshBasicMaterial({ color: 0xf4f6f8, transparent: true, opacity: 0.52, depthWrite: false });
+    for (let x = 22; x <= 94; x += 9) {
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 34), ylMat);
+      strip.rotation.x = -Math.PI / 2;
+      strip.position.set(x, -0.002, -36.5);
+      this.pennFieldGroup.add(strip);
+    }
+    const midP = new THREE.Mesh(new THREE.PlaneGeometry(16, 10), new THREE.MeshBasicMaterial({ color: 0x011f5b, transparent: true, opacity: 0.65, depthWrite: false }));
+    midP.rotation.x = -Math.PI / 2;
+    midP.position.set(58, -0.001, -36.5);
+    this.pennFieldGroup.add(midP);
+    this.pennFieldGroup.visible = false;
+    this.group.add(this.pennFieldGroup);
+
+    // Field events inside infield
     const sandMat = new THREE.MeshStandardMaterial({ color: 0xd9c298, roughness: 0.96 });
     const runwayMat = new THREE.MeshStandardMaterial({ color: 0xb2402f, roughness: 0.88 });
     const matBlue = new THREE.MeshStandardMaterial({ color: 0x1652a8, roughness: 0.72 });
     const concreteMat = new THREE.MeshStandardMaterial({ color: 0xc2c5c8, roughness: 0.9 });
 
-    // Long jump runway + sand pit (along back-straight infield side)
     const ljRunway = new THREE.Mesh(new THREE.BoxGeometry(40, 0.02, 1.3), runwayMat);
     ljRunway.position.set(42, 0.0, -61);
     ljRunway.receiveShadow = true;
@@ -692,7 +973,6 @@ export class Track {
     this.pitFallback.push(ljPit);
     this.group.add(ljPit);
 
-    // Pole vault runway + landing mat
     const pvRunway = new THREE.Mesh(new THREE.BoxGeometry(42, 0.02, 1.3), runwayMat);
     pvRunway.position.set(40, 0.0, -18);
     pvRunway.receiveShadow = true;
@@ -705,7 +985,6 @@ export class Track {
     this.pvFallback.push(pvMat);
     this.group.add(pvMat);
 
-    // Shot put circle + sector lines
     const shotCircle = new THREE.Mesh(new THREE.CylinderGeometry(1.07, 1.07, 0.04, 24), concreteMat);
     shotCircle.position.set(22, 0.01, -36.5);
     shotCircle.receiveShadow = true;
@@ -721,8 +1000,19 @@ export class Track {
     }
   }
 
+  setVenueMode(venueId: VenueId): void {
+    this.venueId = venueId;
+    this.pennFieldGroup.visible = venueId === 'franklin';
+    const showTrees = this.outerTreesVisible && venueId !== 'franklin';
+    this.trees.visible = showTrees;
+    this.trunks.visible = showTrees;
+  }
+
   setTreesVisible(visible: boolean): void {
-    this.trees.visible = visible;
+    this.outerTreesVisible = visible;
+    const show = visible && this.venueId !== 'franklin';
+    this.trees.visible = show;
+    this.trunks.visible = show;
   }
 
   setRubberColor(hex: number): void {

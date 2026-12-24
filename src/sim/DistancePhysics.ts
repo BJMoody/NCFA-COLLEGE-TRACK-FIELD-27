@@ -127,6 +127,17 @@ function getEventProfile(eventDistance: number, baseSpeed: number): EventDrainPr
   };
 }
 
+export function triggerDistanceBlockStart(state: DistanceState, reactionSec: number): void {
+  if (state.started || state.dq) return;
+  const rt = clamp(reactionSec, 0.1, 0.8);
+  state.started = true;
+  state.reaction = rt;
+  // Excellent block reaction yields crisp low-angle drive momentum; slow reaction loses initial step
+  const bonus = clamp((0.28 - rt) / 0.18, -0.35, 1.0);
+  state.v = clamp(2.35 + bonus * 0.85, 1.5, 3.2);
+  state.startReadiness = clamp(state.startReadiness + Math.max(0, bonus) * 0.15, 0.4, 1.0);
+}
+
 export function createDistanceState(
   startLane: number,
   staggerCourse = 0,
@@ -231,7 +242,7 @@ export function integrateDistance(
   if (controls.effortDown) state.targetEffort = clamp(state.targetEffort - dt * 0.45, 0.42, 1.0);
 
   // Lane breaking & positioning (locked to assigned lane until breakline!)
-  if (state.x >= state.breakDistance) {
+  if (state.x - state.staggerCourse >= state.breakDistance) {
     if (controls.laneOut) state.laneFloat = clamp(state.laneFloat + dt * 1.45, 1.06, 7.6);
     if (controls.laneIn) state.laneFloat = clamp(state.laneFloat - dt * 1.45, 1.06, 7.6);
   }
@@ -339,7 +350,7 @@ export function computeDistanceAIControls(
     desiredEffort = progress < 0.18 ? ai.earlyEffort : kickNow ? ai.kickEffort : ai.midEffort;
   }
 
-  const laneErr = state.x >= state.breakDistance ? ai.targetLane - state.laneFloat : 0;
+  const laneErr = state.x - state.staggerCourse >= state.breakDistance ? ai.targetLane - state.laneFloat : 0;
 
   return {
     effortUp: state.targetEffort < desiredEffort - 0.02,
