@@ -230,10 +230,21 @@ function makeContactShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+export interface BlockContactTargets {
+  frontPedalWorld: THREE.Vector3;
+  rearPedalWorld: THREE.Vector3;
+  leftHandWorld: THREE.Vector3;
+  rightHandWorld: THREE.Vector3;
+  hipsMarksWorld: THREE.Vector3;
+  hipsSetWorld: THREE.Vector3;
+  heading: number;
+}
+
 export class Track {
   readonly group = new THREE.Group();
   readonly trees: THREE.InstancedMesh;
   private readonly trunks: THREE.InstancedMesh;
+  private readonly outerGround: THREE.Mesh;
   private readonly trackMat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
   private readonly blockAnchors: THREE.Group[] = [];
   private readonly speakerAnchors: THREE.Group[] = [];
@@ -322,9 +333,20 @@ export class Track {
     const goldStaggerMat = makeLineMat(0xf5c418, -2);
     const blueZoneMat = makeLineMat(0x2563eb, -2);
 
+    const staticBatches = new Map<THREE.Material, THREE.BufferGeometry[]>();
     const addFlat = (geo: THREE.BufferGeometry, mat: THREE.Material, receive = true) => {
       if (geo.attributes.uv && !geo.attributes.uv1) {
         geo.setAttribute('uv1', geo.attributes.uv);
+      }
+      if (!receive && mat !== this.trackMat) {
+        // Batch static painted markings by material -> collapses ~130 draw calls into 4!
+        let list = staticBatches.get(mat);
+        if (!list) {
+          list = [];
+          staticBatches.set(mat, list);
+        }
+        list.push(geo);
+        return null;
       }
       const m = new THREE.Mesh(geo, mat);
       m.receiveShadow = receive;
@@ -381,7 +403,7 @@ export class Track {
       }
     }
 
-    // Curved waterfall start arc for 1500m / 5000m events
+    // 1. Curved waterfall start arc for 1500m / 5000m events
     const wfPts: number[] = [];
     const wfIdx: number[] = [];
     for (let i = 0; i <= 16; i++) {
@@ -400,15 +422,14 @@ export class Track {
     wfGeo.computeVertexNormals();
     addFlat(wfGeo, lineMat, false);
 
-    // Helper: painted tick/arrow perpendicular to lane direction
+    // Helper: painted tick/arrow perpendicular to lane direction (batched!)
     const addCourseTick = (course: number, lane: number, mat: THREE.Material, thick = 0.065, widthScale = 0.92) => {
       const pt = ovalPoint(course, lane);
-      const tick = new THREE.Mesh(new THREE.PlaneGeometry(thick, LANE_WIDTH * widthScale), mat);
-      tick.rotation.order = 'YXZ';
-      tick.rotation.x = -Math.PI / 2;
-      tick.rotation.y = pt.heading;
-      tick.position.set(pt.x, 0.0054, pt.z);
-      this.group.add(tick);
+      const geo = new THREE.PlaneGeometry(thick, LANE_WIDTH * widthScale);
+      geo.rotateX(-Math.PI / 2);
+      geo.rotateY(pt.heading);
+      geo.translate(pt.x, 0.0054, pt.z);
+      addFlat(geo, mat, false);
       return pt;
     };
 
@@ -419,12 +440,11 @@ export class Track {
       triShape.lineTo(-0.22 * dir, 0.24);
       triShape.lineTo(-0.22 * dir, -0.24);
       triShape.closePath();
-      const tri = new THREE.Mesh(new THREE.ShapeGeometry(triShape), mat);
-      tri.rotation.order = 'YXZ';
-      tri.rotation.x = -Math.PI / 2;
-      tri.rotation.y = pt.heading;
-      tri.position.set(pt.x, 0.0052, pt.z);
-      this.group.add(tri);
+      const geo = new THREE.ShapeGeometry(triShape);
+      geo.rotateX(-Math.PI / 2);
+      geo.rotateY(pt.heading);
+      geo.translate(pt.x, 0.0052, pt.z);
+      addFlat(geo, mat, false);
     };
 
     // 400m FULL TWO-TURN STAGGER START LINES (lanes 1..8) + painted lane numbers behind each stagger!
@@ -519,6 +539,25 @@ export class Track {
       this.group.add(sc400);
     }
 
+    // Flush batched painted markings (normalize to non-indexed so Plane + Shape + BufferGeometry merge cleanly!)
+    staticBatches.forEach((geos, mat) => {
+      const norm = geos.map((src) => {
+        const g = src.index ? src.toNonIndexed() : src.clone();
+        if (!g.attributes.normal) g.computeVertexNormals();
+        if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+        if (g.attributes.uv1) g.deleteAttribute('uv1');
+        return g;
+      });
+      const merged = mergeGeometries(norm, false);
+      for (const ng of norm) ng.dispose();
+      for (const sg of geos) sg.dispose();
+      if (merged) {
+        const m = new THREE.Mesh(merged, mat);
+        m.receiveShadow = false;
+        this.group.add(m);
+      }
+    });
+
     // GPU-INSTANCED Regulation Track Cones + Grounded Contact Shadows (2 draw calls total!)
     this.buildInstancedCones();
 
@@ -587,18 +626,19 @@ export class Track {
     // 7. Infield mowed turf + field-event venues + optional Penn Relays midfield yard markings
     this.buildInfield(maxAniso, texLoader);
 
-    // 8. Outer ground plane (1800x1800)
+    // 8. Outer ground fallback (hidden when textured CityEnvironments ground is active!)
     const groundMat = new THREE.MeshStandardMaterial({
       color: 0x3a6434,
       roughness: 0.98,
       metalness: 0.0,
       side: THREE.DoubleSide,
     });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), groundMat);
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(55, -0.06, -36);
-    ground.receiveShadow = true;
-    this.group.add(ground);
+    this.outerGround = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), groundMat);
+    this.outerGround.rotation.x = -Math.PI / 2;
+    this.outerGround.position.set(55, -0.10, -36);
+    this.outerGround.receiveShadow = true;
+    this.outerGround.visible = false;
+    this.group.add(this.outerGround);
 
     // 9. Distant ring of organic multi-tier foliage trees (hidden on Franklin Field / Philadelphia!)
     const treeCount = 110;
@@ -998,6 +1038,31 @@ export class Track {
       strip.position.set(22 + Math.cos(ang) * 12, 0.008, -36.5 + Math.sin(ang) * 12);
       this.group.add(strip);
     }
+  }
+
+  /**
+   * Exact world-space pedal and start-line hand contact targets for analytical 2-bone IK
+   * in BOTH 100m straightaway and all 8 staggered 400m curve lanes!
+   */
+  getBlockTargets(eventId: EventId, lane: number): BlockContactTargets | null {
+    if (eventId !== '100m' && eventId !== '400m') return null;
+    const anchor = this.blockAnchors[lane - 1];
+    if (!anchor) return null;
+    anchor.updateMatrixWorld(true);
+    const localToWorld = (lx: number, ly: number, lz: number) =>
+      new THREE.Vector3(lx, ly, lz).applyMatrix4(anchor.matrixWorld);
+
+    // Starting block anchor is at 0.55m behind the start line (+X = forward down lane)
+    // Left (front) pedal: local (+0.10, 0.095, -0.115); Right (rear) pedal: local (-0.17, 0.095, +0.115)
+    return {
+      frontPedalWorld: localToWorld(0.10, 0.095, -0.115),
+      rearPedalWorld: localToWorld(-0.17, 0.095, 0.115),
+      leftHandWorld: localToWorld(0.50, 0.018, -0.21),
+      rightHandWorld: localToWorld(0.50, 0.018, 0.21),
+      hipsMarksWorld: localToWorld(0.04, 0.50, 0.0),
+      hipsSetWorld: localToWorld(0.20, 0.70, 0.0),
+      heading: anchor.rotation.y,
+    };
   }
 
   setVenueMode(venueId: VenueId): void {

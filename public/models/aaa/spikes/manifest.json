@@ -18,20 +18,20 @@
         "lod0": {
           "path": "./models/aaa/spikes/maxfly2_lod0.glb",
           "tris_per_shoe": 5860,
-          "bytes": 426784,
-          "sha256": "7d587b5916358f10346b301519453dcb9567950ebf2348600dbb4b504cf2b94d"
+          "bytes": 426780,
+          "sha256": "8f0e8228f8d2a1ebff177d28eaf0b6220d838d82ca84d74e21bac9c0eadd5434"
         },
         "lod1": {
           "path": "./models/aaa/spikes/maxfly2_lod1.glb",
           "tris_per_shoe": 2636,
-          "bytes": 289064,
-          "sha256": "d0f7af01ed53ea0b70d9b654c8a613dcc64cb261d72f8d1701eaf526432fc4be"
+          "bytes": 289060,
+          "sha256": "381925c196f8ee02f5f628d5a08dbecf07a5602d272b8e9e8555528eb6970d73"
         },
         "lod2": {
           "path": "./models/aaa/spikes/maxfly2_lod2.glb",
           "tris_per_shoe": 1054,
-          "bytes": 209104,
-          "sha256": "250b712de0ab71af82fdbbbaaf0fa38767f8351712eb79a085659023fecec5bc"
+          "bytes": 208528,
+          "sha256": "c399e4eaa62b96480c72eb4616afd9d9ab297b91cd70ad4af84471e26ca24e1c"
         }
       }
     },
@@ -47,20 +47,20 @@
         "lod0": {
           "path": "./models/aaa/spikes/victory2_lod0.glb",
           "tris_per_shoe": 5732,
-          "bytes": 415892,
-          "sha256": "e926fb4189e7d6377031084e11752f8cd2877f17ebcdf53569db9c8e36d981db"
+          "bytes": 412728,
+          "sha256": "cfd7a4f3524c0b4b73df67574dd3a559c8694c9d6e6a1d6c63fa741a4d7cd9a4"
         },
         "lod1": {
           "path": "./models/aaa/spikes/victory2_lod1.glb",
           "tris_per_shoe": 2578,
-          "bytes": 281412,
-          "sha256": "c31b33cf6176de6ddcbe5c0892b9300f27a42d56dc728ef46e735969a0e580be"
+          "bytes": 281408,
+          "sha256": "e1362026adfb9c422e10d9a5e326ec312cecec12dc9d31705d83ac1ba46ee61f"
         },
         "lod2": {
           "path": "./models/aaa/spikes/victory2_lod2.glb",
-          "tris_per_shoe": 1031,
-          "bytes": 206232,
-          "sha256": "89fd9cbbb8d9c3d607ea1d6b13c062896a53bc27beeeed85a16afd305597dd11"
+          "tris_per_shoe": 1030,
+          "bytes": 204684,
+          "sha256": "7ac5d13e7d3b6acbc97f86344369dbdd22f78c98e7ebae9568d90f136e2c2807"
         }
       }
     },
@@ -76,20 +76,20 @@
         "lod0": {
           "path": "./models/aaa/spikes/dragonfly2_lod0.glb",
           "tris_per_shoe": 5228,
-          "bytes": 386924,
-          "sha256": "a1fabfed17455f618773a800feafa6494a7b47d7c7354b76f8e2db62e7851be2"
+          "bytes": 386928,
+          "sha256": "1fa8c818a41ff18a52a6b6d44818a66535b8dfce9a11d1d650920de326d3713e"
         },
         "lod1": {
           "path": "./models/aaa/spikes/dragonfly2_lod1.glb",
           "tris_per_shoe": 2352,
-          "bytes": 267152,
-          "sha256": "d90b1e30b0050914da4eab575182a4df8bf656875923b11440d3e15679f6a174"
+          "bytes": 267156,
+          "sha256": "e4125e6a1ee3ec05730721bef135260324f1274e680c9cce298d04d24d80deb8"
         },
         "lod2": {
           "path": "./models/aaa/spikes/dragonfly2_lod2.glb",
-          "tris_per_shoe": 941,
-          "bytes": 200664,
-          "sha256": "4907f42fdb482803b9a6d6e2dec8aa61dbb86c754b0ac564b06deb611b3128ef"
+          "tris_per_shoe": 940,
+          "bytes": 199368,
+          "sha256": "855ccd14f8c707cf56c004a6a902c69241eb0dd8bd8999fb10e92b1c3dec55ab"
         }
       }
     },
@@ -106,19 +106,19 @@
           "path": "./models/aaa/spikes/sp3_lod0.glb",
           "tris_per_shoe": 6892,
           "bytes": 464652,
-          "sha256": "632238ca8fe0882d0b2b43ebb789c00df507b48a2dc22f4ebf09e9f15407eaa4"
+          "sha256": "c579600f06ed64e6e170766289d648c0c6e2282b4560db9c2c42b4f3608f7860"
         },
         "lod1": {
           "path": "./models/aaa/spikes/sp3_lod1.glb",
           "tris_per_shoe": 3100,
-          "bytes": 310696,
-          "sha256": "c115be9b3f65e511cc420472a5e0dfd620f69e89a2f0417dc5cb2926642e214e"
+          "bytes": 310700,
+          "sha256": "815ae19564bccea01197783fa6720fc1eadef5a9afe9b9ed81c753d9f0ca694d"
         },
         "lod2": {
           "path": "./models/aaa/spikes/sp3_lod2.glb",
           "tris_per_shoe": 1240,
-          "bytes": 218884,
-          "sha256": "1ac4946a82b21074a01cf058294d80ea8d91d79a0dc5384765df68e3180ec2b3"
+          "bytes": 218152,
+          "sha256": "5474e9f2dd37983f7f6a05c57473520d37fe1599ead7c23c5cf2b4df93764e9c"
         }
       }
     },
@@ -134,20 +134,20 @@
         "lod0": {
           "path": "./models/aaa/spikes/sp4_lod0.glb",
           "tris_per_shoe": 6816,
-          "bytes": 461444,
-          "sha256": "96793aa958cfc35c82773471fa48f79eb5870722732f269ec66b3f72b2e7b148"
+          "bytes": 461436,
+          "sha256": "e172fc46c2dc13da13737d03e37579d6edbcf70a5f53f2e0ef086d0d0915e0a2"
         },
         "lod1": {
           "path": "./models/aaa/spikes/sp4_lod1.glb",
           "tris_per_shoe": 3066,
-          "bytes": 309168,
-          "sha256": "2273f626ee38a1341c17a81ce57981a705fa27f720c152ea72d266ce2d50d11b"
+          "bytes": 309160,
+          "sha256": "fa446d20522b23af0c121b16aa73c0858731c3ced47b54c0856ea23b4ab0adbd"
         },
         "lod2": {
           "path": "./models/aaa/spikes/sp4_lod2.glb",
           "tris_per_shoe": 1225,
-          "bytes": 218368,
-          "sha256": "e5729e25a6766d92adeae0c73e52848b2c36cf2e02de7505b1e38d71953f594b"
+          "bytes": 217680,
+          "sha256": "331bfb1c2733e3fcc0f8828046206af7a7cf5808383d0a2b9a6bcf3212ca2172"
         }
       }
     },
@@ -163,20 +163,20 @@
         "lod0": {
           "path": "./models/aaa/spikes/ambition_lod0.glb",
           "tris_per_shoe": 6828,
-          "bytes": 459208,
-          "sha256": "0151d2350c3e2588b388e36f8467064db99505824a6507f2fc5fb924ad520477"
+          "bytes": 459200,
+          "sha256": "132e3e47732a03bd46790a093f9856b440c35d763effee7200253c317802e181"
         },
         "lod1": {
           "path": "./models/aaa/spikes/ambition_lod1.glb",
           "tris_per_shoe": 3072,
-          "bytes": 306604,
-          "sha256": "73285bb983de674bcdaee6fb9c1570c41bfa7552e94d5a1ba1e3d978b8d53205"
+          "bytes": 306600,
+          "sha256": "887f87f6304109238857f5119a385d193fd601fa88ad1b8b02efc9c01f4bbad2"
         },
         "lod2": {
           "path": "./models/aaa/spikes/ambition_lod2.glb",
-          "tris_per_shoe": 1228,
-          "bytes": 216828,
-          "sha256": "faea4d89cf9d0a64c296eb19368e1ab4ba9f48b024b53a318d787eb4c35d5f4d"
+          "tris_per_shoe": 1229,
+          "bytes": 216012,
+          "sha256": "f2aed7d1c0b77b187429bb9f577cebd981e978f3e58624e8cba42fc89fe99eab"
         }
       }
     },
@@ -193,19 +193,19 @@
           "path": "./models/aaa/spikes/avanti_lod0.glb",
           "tris_per_shoe": 6976,
           "bytes": 473612,
-          "sha256": "7fc43ec8cea8dae7646989f786506b762abae9344827d292d2fc47319caaa8c6"
+          "sha256": "723f75d033569420a286263906b7a81d7498e8b9e39d2a331d96b1bd321fb588"
         },
         "lod1": {
           "path": "./models/aaa/spikes/avanti_lod1.glb",
           "tris_per_shoe": 3138,
-          "bytes": 317840,
-          "sha256": "84ac433246c947af500a5a95b823d22678534eb14515d6337440211fa31334e3"
+          "bytes": 317844,
+          "sha256": "674a2a5d6a852ba63fa6add05e8c715cdbf635ae9d27e7bc5543506273c04447"
         },
         "lod2": {
           "path": "./models/aaa/spikes/avanti_lod2.glb",
           "tris_per_shoe": 1254,
-          "bytes": 225204,
-          "sha256": "13f7da967541e71641547a7dacde865eebd34f623fb0f2f24d052d44ba4ffa87"
+          "bytes": 224284,
+          "sha256": "d47fa9448ac90ff0f903e2d38e36785820f299d0a6b53b2354869d4ecb8e5c33"
         }
       }
     },
@@ -221,20 +221,20 @@
         "lod0": {
           "path": "./models/aaa/spikes/sdx_lod0.glb",
           "tris_per_shoe": 5484,
-          "bytes": 408744,
-          "sha256": "e9ce7c3752ce252621b14d5d7c04cedf1e5a4e6481856163d05f778e257a17bc"
+          "bytes": 408752,
+          "sha256": "bd2afe836a525a94f876e2dc4edbcb5276465fea504ff0c4ee0ae88c7ea6e98b"
         },
         "lod1": {
           "path": "./models/aaa/spikes/sdx_lod1.glb",
           "tris_per_shoe": 2466,
-          "bytes": 281868,
-          "sha256": "36944ded6e3484c0c051fa04538621a909f476a32a7c2432a17ebd69b67a1cf5"
+          "bytes": 281876,
+          "sha256": "22e0dcf4e657dd88bb8c8c76611bcbd8608ca8ae6e4e0e86932614534f9397a4"
         },
         "lod2": {
           "path": "./models/aaa/spikes/sdx_lod2.glb",
-          "tris_per_shoe": 986,
-          "bytes": 208020,
-          "sha256": "51b684bbbe262f021387a0d97387c2cef4206b5d8088d8e5de369c1addbd7c27"
+          "tris_per_shoe": 987,
+          "bytes": 206688,
+          "sha256": "0deb6eee202af85bf7da1784be3947878707ad568519ac97c369a9df61f1adc2"
         }
       }
     },
@@ -250,20 +250,20 @@
         "lod0": {
           "path": "./models/aaa/spikes/mdx_lod0.glb",
           "tris_per_shoe": 5356,
-          "bytes": 397824,
-          "sha256": "f719958b70f701ab11a5e47e30e84b7f58640d7eee6643bcca1019312aae98a7"
+          "bytes": 397828,
+          "sha256": "b85a766e6ed181a5f93bb5c55a5e974ae996c5a3438e2f35ef38bf30ecfee069"
         },
         "lod1": {
           "path": "./models/aaa/spikes/mdx_lod1.glb",
           "tris_per_shoe": 2410,
-          "bytes": 274448,
-          "sha256": "15ce5e290cf2dada71bda5d1aceaa9bc74bf144a5da978a391867f7079674a42"
+          "bytes": 274452,
+          "sha256": "697fe9cd679809122a50a4b26be536ac8e19cf0791cfa194134c6b0e88798055"
         },
         "lod2": {
           "path": "./models/aaa/spikes/mdx_lod2.glb",
           "tris_per_shoe": 964,
-          "bytes": 204336,
-          "sha256": "89b62b2f1f2b0634f45772e452982a648a7005959a3cd1395309079c06fda0cc"
+          "bytes": 202420,
+          "sha256": "94d2e4ce1e2f133369fd16c0ef72995950323ea59dc54c531fa15c3cbcb7a6f9"
         }
       }
     },
@@ -280,19 +280,19 @@
           "path": "./models/aaa/spikes/ldx_lod0.glb",
           "tris_per_shoe": 5228,
           "bytes": 386888,
-          "sha256": "b44e7622ebb41ad498e472152985751ce0581a71d7e382bdae7683a6ea47f9a7"
+          "sha256": "388ae9c232a93e210ad7dad64ee9c4891feef418c57e0e8458bcada876c487cf"
         },
         "lod1": {
           "path": "./models/aaa/spikes/ldx_lod1.glb",
           "tris_per_shoe": 2352,
-          "bytes": 267108,
-          "sha256": "c440024ec9e981ca47bc64d192ff44cd27ccffeb8585ee04ab24dae0233238ed"
+          "bytes": 267112,
+          "sha256": "ddeaa5883b19e44d55542e3c8923462728b29f2ce977d8e305762c70b1f1615e"
         },
         "lod2": {
           "path": "./models/aaa/spikes/ldx_lod2.glb",
           "tris_per_shoe": 940,
-          "bytes": 199584,
-          "sha256": "132655990927f062be481c5f9a4d0b888847623fc87a8a108f36aad53ebbf07c"
+          "bytes": 198556,
+          "sha256": "6ef9e88b7f9c0025614658f9af53d82fa8b1f033a6a38320e21d2ff66769995d"
         }
       }
     }

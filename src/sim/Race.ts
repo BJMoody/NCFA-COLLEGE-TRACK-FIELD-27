@@ -17,7 +17,7 @@ import {
   SPIKE_PALETTE,
 } from '../game/data';
 import { BREAKLINE_COURSE, FINISH_COURSE, isOnCurve, oneTurnStaggerCourse, OVAL_LAP, ovalPoint } from '../world/Track';
-import { ApparelBottom, ApparelTop, BibMode, HAIR_STYLES, HairStyleId } from '../athlete/AthleteModel';
+import { ApparelBottom, ApparelTop, BibMode, DiversityMorphs, HAIR_STYLES, HairStyleId } from '../athlete/AthleteModel';
 import { AIRunner } from './AIRunner';
 import {
   computeDistanceAIControls,
@@ -73,6 +73,7 @@ export interface RunnerEntry {
   hasHeadband: boolean;
   hasArmSleeve: boolean;
   individualOffset: number;
+  diversityMorphs: DiversityMorphs;
   stats: SprintStats;
   state: SprintState;
   ai: AIRunner | null;
@@ -253,6 +254,14 @@ export class Race {
         hasHeadband: this.rng.range(0, 1) < (this.isDistance ? 0.36 : 0.18),
         hasArmSleeve: this.rng.range(0, 1) < (this.isDistance ? 0.12 : 0.36),
         individualOffset: this.rng.range(0, 1),
+        diversityMorphs: {
+          jaw: this.rng.range(0, 0.95),
+          nose: this.rng.range(0, 0.92),
+          cheek: this.rng.range(0, 0.88),
+          brow: this.rng.range(0, 0.85),
+          lips: this.rng.range(0, 0.85),
+          tallLean: this.isDistance ? this.rng.range(0.35, 0.95) : this.rng.range(0, 0.45),
+        },
         stats,
         state: createSprintState(initReadiness),
         ai,

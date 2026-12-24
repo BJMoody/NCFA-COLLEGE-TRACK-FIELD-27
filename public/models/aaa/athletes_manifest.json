@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.0",
+  "schema_version": "3.0",
   "textures": {
     "skin_albedo": "./textures/aaa/skin/skin_albedo_neutral.png",
     "skin_normal": "./textures/aaa/skin/skin_normal.png",
@@ -40,21 +40,21 @@
       "lods": {
         "lod0": {
           "path": "./models/aaa/athlete_male_lod0.glb",
-          "body_tris": 26852,
-          "bytes": 8678292,
-          "sha256": "d04b2e20331b3713af169d852fe959386bb64008bbb754be827bd55ed5ad176a"
+          "body_tris": 26860,
+          "bytes": 9071144,
+          "sha256": "56c286aa19c5bba8f1b143624fa7f336290dbb64a980532890f3d78d07e2c1d4"
         },
         "lod1": {
           "path": "./models/aaa/athlete_male_lod1.glb",
-          "body_tris": 14768,
-          "bytes": 7843800,
-          "sha256": "027cce5d6dfb770916fee68eec64507b6441cb3671b38ec8c9aa2dcb7f4d3ba9"
+          "body_tris": 13966,
+          "bytes": 7781368,
+          "sha256": "08e8e5ba8934f36d2af7390c9560faee8eb7ca90a2a0459bf938dca0e55fb377"
         },
         "lod2": {
           "path": "./models/aaa/athlete_male_lod2.glb",
-          "body_tris": 6980,
-          "bytes": 7583392,
-          "sha256": "0ee67cf212374de87469ecfce9b3f386c48934fc07d8ba1439bb50fa7beb5fa8"
+          "body_tris": 7520,
+          "bytes": 7566412,
+          "sha256": "d9e2cef46db0a2f9b2b38a0f73551a0d119dd718f27d28700f2b9884fa9db1b6"
         }
       }
     },
@@ -65,21 +65,21 @@
       "lods": {
         "lod0": {
           "path": "./models/aaa/athlete_female_lod0.glb",
-          "body_tris": 26852,
-          "bytes": 8658252,
-          "sha256": "bf265a4e1514f60632122f51f3ee69947a544bd9fcf7f492aa8effb4526d1232"
+          "body_tris": 26860,
+          "bytes": 9065540,
+          "sha256": "a5478b70940eaf7aebe7d0f236e4fe55636e03816b12627ed81ff1f227157a12"
         },
         "lod1": {
           "path": "./models/aaa/athlete_female_lod1.glb",
-          "body_tris": 14768,
-          "bytes": 7826596,
-          "sha256": "7b920c9e0efb1176105c7dde03b346f6418ebe42a1456c769f5557cdc1a40f9b"
+          "body_tris": 13966,
+          "bytes": 7773660,
+          "sha256": "de713a5d487c0fe23ba3308942c0f0b4cfa7ba199a9695505a4e3cfcdc0e3d29"
         },
         "lod2": {
           "path": "./models/aaa/athlete_female_lod2.glb",
-          "body_tris": 6980,
-          "bytes": 7565360,
-          "sha256": "325abd6d9a250250b62dda985cd35d614228ea3836fa097e12cf6dbea7a0364a"
+          "body_tris": 7520,
+          "bytes": 7558496,
+          "sha256": "49402d51b3862e7b7294c357693a1c75fe14b5e41cdcd2149e5600150dda9318"
         }
       }
     }

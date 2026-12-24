@@ -380,14 +380,24 @@ export class Stadium {
     const archTrim = new THREE.Mesh(new THREE.BoxGeometry(standLen + 6, 0.9, 2.5), limestoneMat);
     archTrim.position.set(standStartX + standLen / 2, 23.4, 38.2);
     franklin.add(archTrim);
-    for (let x = standStartX + 4; x < standStartX + standLen; x += 9) {
-      const pil = new THREE.Mesh(new THREE.BoxGeometry(1.4, 11.2, 2.4), brickMat);
-      pil.position.set(x, 18.0, 37.6);
-      franklin.add(pil);
-      const win = new THREE.Mesh(new THREE.BoxGeometry(5.2, 5.4, 0.2), glassMat);
-      win.position.set(x + 4.5, 17.6, 37.2);
-      franklin.add(win);
+    const pilPositions: number[] = [];
+    for (let x = standStartX + 4; x < standStartX + standLen; x += 9) pilPositions.push(x);
+    const pilInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1.4, 11.2, 2.4), brickMat, pilPositions.length);
+    const winInst = new THREE.InstancedMesh(new THREE.BoxGeometry(5.2, 5.4, 0.2), glassMat, pilPositions.length);
+    const fDummy = new THREE.Object3D();
+    for (let i = 0; i < pilPositions.length; i++) {
+      const px = pilPositions[i];
+      fDummy.position.set(px, 18.0, 37.6);
+      fDummy.rotation.set(0, 0, 0);
+      fDummy.updateMatrix();
+      pilInst.setMatrixAt(i, fDummy.matrix);
+      fDummy.position.set(px + 4.5, 17.6, 37.2);
+      fDummy.updateMatrix();
+      winInst.setMatrixAt(i, fDummy.matrix);
     }
+    pilInst.instanceMatrix.needsUpdate = true;
+    winInst.instanceMatrix.needsUpdate = true;
+    franklin.add(pilInst, winInst);
     // Iconic Franklin Field DOUBLE INNER RAIL setup (Penn Relays signature!)
     const railBlueMat = new THREE.MeshStandardMaterial({ color: 0x011f5b, roughness: 0.42, metalness: 0.45 });
     const railSteelMat = new THREE.MeshStandardMaterial({ color: 0xe6eaf0, roughness: 0.28, metalness: 0.80 });
@@ -446,21 +456,26 @@ export class Stadium {
     fUpperFascia.position.set(standStartX + standLen / 2, 15.6, 26.2);
     franklin.add(fUpperFascia);
 
-    // Curved East Horseshoe Red-Brick Colonnade around Turn 1!
+    // Curved East Horseshoe Red-Brick Colonnade around Turn 1 (GPU-instanced: 2 draw calls!)
     const horseSegs = 22;
+    const hBrickInst = new THREE.InstancedMesh(new THREE.BoxGeometry(10.5, 19.0, 2.2), brickMat, horseSegs + 1);
+    const hCorniceInst = new THREE.InstancedMesh(new THREE.BoxGeometry(10.8, 1.0, 2.8), limestoneMat, horseSegs + 1);
+    const hDummy = new THREE.Object3D();
     for (let i = 0; i <= horseSegs; i++) {
       const a = Math.PI / 2 - (Math.PI * i) / horseSegs;
       const hx = CURVE1_CX + Math.cos(a) * (CURVE_R + 17.5);
       const hz = CURVE_CZ + Math.sin(a) * (CURVE_R + 17.5);
-      const seg = new THREE.Mesh(new THREE.BoxGeometry(10.5, 19.0, 2.2), brickMat);
-      seg.position.set(hx, 9.5, hz);
-      seg.rotation.y = -a + Math.PI / 2;
-      franklin.add(seg);
-      const cornice = new THREE.Mesh(new THREE.BoxGeometry(10.8, 1.0, 2.8), limestoneMat);
-      cornice.position.set(hx, 19.3, hz);
-      cornice.rotation.y = -a + Math.PI / 2;
-      franklin.add(cornice);
+      hDummy.position.set(hx, 9.5, hz);
+      hDummy.rotation.set(0, -a + Math.PI / 2, 0);
+      hDummy.updateMatrix();
+      hBrickInst.setMatrixAt(i, hDummy.matrix);
+      hDummy.position.set(hx, 19.3, hz);
+      hDummy.updateMatrix();
+      hCorniceInst.setMatrixAt(i, hDummy.matrix);
     }
+    hBrickInst.instanceMatrix.needsUpdate = true;
+    hCorniceInst.instanceMatrix.needsUpdate = true;
+    franklin.add(hBrickInst, hCorniceInst);
     // Historic brick clock tower
     const fTower = new THREE.Group();
     fTower.position.set(135, 0, -100);
@@ -756,10 +771,10 @@ export class Stadium {
       loadOne('austin_tower.glb'),
     ]);
 
-    const addShadows = (obj: THREE.Object3D) => {
+    const addShadows = (obj: THREE.Object3D, cast = true) => {
       obj.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) {
-          o.castShadow = true;
+          o.castShadow = cast;
           o.receiveShadow = true;
         }
       });
@@ -773,7 +788,7 @@ export class Stadium {
         const t = tower.clone(true);
         t.position.set(lx, 0, lz);
         t.lookAt(55, 0, -25);
-        addShadows(t);
+        addShadows(t, false);
         this.group.add(t);
       }
     }
@@ -781,13 +796,13 @@ export class Stadium {
       for (const f of this.sbFallback) f.visible = false;
       sbTruss.position.set(150.7, 0, -36.5);
       sbTruss.rotation.y = -Math.PI / 2;
-      addShadows(sbTruss);
+      addShadows(sbTruss, false);
       this.group.add(sbTruss);
     }
     if (pfBooth) {
       for (const f of this.pfFallback) f.visible = false;
       pfBooth.position.set(100, 0, 13.5);
-      addShadows(pfBooth);
+      addShadows(pfBooth, true);
       this.group.add(pfBooth);
     }
 
@@ -800,14 +815,14 @@ export class Stadium {
         const b = hayBay.clone(true);
         b.position.set(x, 0, 25.0);
         b.rotation.y = Math.PI;
-        addShadows(b);
+        addShadows(b, false);
         hayGrp.add(b);
       }
     }
     if (hayGrp && hayTower) {
       for (const f of this.hayTowerFallback) f.visible = false;
       hayTower.position.set(135, 0, -100);
-      addShadows(hayTower);
+      addShadows(hayTower, false);
       hayGrp.add(hayTower);
     }
 
@@ -817,14 +832,14 @@ export class Stadium {
         const b = frBay.clone(true);
         b.position.set(x, 0, 38.2);
         b.rotation.y = Math.PI;
-        addShadows(b);
+        addShadows(b, false);
         frGrp.add(b);
       }
     }
     if (frGrp && frTower) {
       for (const f of this.frTowerFallback) f.visible = false;
       frTower.position.set(135, 0, -100);
-      addShadows(frTower);
+      addShadows(frTower, false);
       frGrp.add(frTower);
     }
 
@@ -835,7 +850,7 @@ export class Stadium {
         const b = sanBay.clone(true);
         b.position.set(x, 0, 26.5);
         b.rotation.y = Math.PI;
-        addShadows(b);
+        addShadows(b, false);
         sanGrp.add(b);
       }
     }
@@ -849,7 +864,7 @@ export class Stadium {
         const b = ausBay.clone(true);
         b.position.set(x, 0, 26.0);
         b.rotation.y = Math.PI;
-        addShadows(b);
+        addShadows(b, false);
         ausGrp.add(b);
       }
     }
@@ -878,7 +893,16 @@ export class Stadium {
     if (ausGrp && ausTower) {
       for (const f of this.ausTowerFallback) f.visible = false;
       ausTower.position.set(135, 0, -100);
-      addShadows(ausTower);
+      ausTower.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) {
+          const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial;
+          if (mat && 'emissive' in mat) {
+            mat.emissive = new THREE.Color(0xc2561a);
+            mat.emissiveIntensity = 0.0;
+          }
+        }
+      });
+      addShadows(ausTower, false);
       ausGrp.add(ausTower);
     }
   }
@@ -978,6 +1002,15 @@ export class Stadium {
     }
     for (const pl of this.nightPointLights) {
       pl.intensity = isNight ? 160 : 0;
+    }
+    const ausGrp = this.venueGroups.get('austin');
+    if (ausGrp) {
+      ausGrp.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh && o.parent?.position?.x === 135) {
+          const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial;
+          if (mat && 'emissive' in mat) mat.emissiveIntensity = isNight ? 0.55 : 0.0;
+        }
+      });
     }
   }
 

@@ -101,17 +101,33 @@ export class CameraDirector {
 
     if (inp.phase === 'TITLE' || inp.phase === 'INTRO_FLYOVER') {
       if (inp.venueId === 'franklin') {
-        // Postcard Philadelphia Drone Sweep framing Weightman Hall -> Franklin Field horseshoe -> River -> FULL Center City spires!
         const ang = Math.sin(t * 0.12) * 0.25;
         this.tgtPos.set(-132 + Math.sin(ang) * 24, 62 + Math.sin(t * 0.2) * 4, 48 + Math.cos(ang) * 26);
         this.tgtLook.set(220, 48, -36);
         this.tgtFov = 54;
         return;
       }
-      const ang = t * 0.12 + 0.65;
-      this.tgtPos.set(55 + Math.cos(ang) * 142, 38 + Math.sin(ang * 0.7) * 4, -36 + Math.sin(ang) * 142);
-      this.tgtLook.set(55, 2, -22);
-      this.tgtFov = 44;
+      if (inp.venueId === 'austin') {
+        // Frames UT Austin Tower -> Lone Star Stadium -> Capitol Dome -> Downtown Austin Skyline!
+        const ang = Math.sin(t * 0.10) * 0.20;
+        this.tgtPos.set(-125 + Math.sin(ang) * 22, 64, 54 + Math.cos(ang) * 24);
+        this.tgtLook.set(215, 52, -24);
+        this.tgtFov = 54;
+        return;
+      }
+      if (inp.venueId === 'hayward') {
+        // Frames Hayward Field -> UO Knight Campus / MKA -> Downtown Eugene + forested Spencer/Cascade hills!
+        const ang = Math.sin(t * 0.10) * 0.20;
+        this.tgtPos.set(175 + Math.sin(ang) * 24, 58, 56 + Math.cos(ang) * 22);
+        this.tgtLook.set(-155, 22, -135);
+        this.tgtFov = 52;
+        return;
+      }
+      // Sanford / Peach State Complex (Athens, GA): frames stadium + Stegeman + Classic City skyline & Piedmont hills!
+      const ang = Math.sin(t * 0.10) * 0.22;
+      this.tgtPos.set(-122 + Math.sin(ang) * 20, 56, 48 + Math.cos(ang) * 22);
+      this.tgtLook.set(185, 24, -85);
+      this.tgtFov = 52;
       return;
     }
 
@@ -187,16 +203,23 @@ export class CameraDirector {
     }
 
     if (this.mode === 'drone') {
+      const sweep = Math.sin(inp.simTime * 0.14) * 22;
       if (inp.venueId === 'franklin') {
-        const sweep = Math.sin(inp.simTime * 0.14) * 20;
         this.tgtPos.set(-128, 64, 52 + sweep);
         this.tgtLook.set(220, 48, -36);
         this.tgtFov = 54;
+      } else if (inp.venueId === 'austin') {
+        this.tgtPos.set(-125, 64, 54 + sweep);
+        this.tgtLook.set(215, 52, -24);
+        this.tgtFov = 54;
+      } else if (inp.venueId === 'hayward') {
+        this.tgtPos.set(175, 58, 56 + sweep);
+        this.tgtLook.set(-155, 22, -135);
+        this.tgtFov = 52;
       } else {
-        const ang = inp.simTime * 0.12 + 0.6;
-        this.tgtPos.set(55 + Math.cos(ang) * 135, 58, -36 + Math.sin(ang) * 135);
-        this.tgtLook.set(55, 2, -30);
-        this.tgtFov = 45;
+        this.tgtPos.set(-122, 56, 48 + sweep);
+        this.tgtLook.set(185, 24, -85);
+        this.tgtFov = 52;
       }
       return;
     }

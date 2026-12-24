@@ -40,12 +40,14 @@ export const LAST_NAMES = [
 export const CLASS_YEARS = ['FR', 'SO', 'JR', 'SR'] as const;
 
 export const SKIN_PALETTE = [
-  0x8d5524,
-  0xc68642,
-  0xe0ac69,
-  0x6b4226,
-  0x3b2219,
-  0xf1c27d,
+  0x4a2c1c, // deep rich mahogany
+  0x5f3823, // warm deep brown
+  0x7c4b2d, // medium-deep brown
+  0x9a623c, // warm chestnut / golden brown
+  0xb97f4e, // medium tan / olive
+  0xd4a170, // light golden tan
+  0xe4ba91, // light warm beige
+  0xf0cfb0, // fair warm ivory
 ] as const;
 
 export const SPIKE_PALETTE = [

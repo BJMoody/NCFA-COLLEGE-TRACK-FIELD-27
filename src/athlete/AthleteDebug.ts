@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { AthleteBuild, SCHOOLS, SKIN_PALETTE, SPIKE_PALETTE } from '../game/data';
 import { PostRaceReaction } from '../sim/PostRaceBehaviour';
 import { PostureName } from '../sim/Recorder';
+import { BlockContactTargets } from '../world/Track';
 import {
   ApparelBottom,
   ApparelTop,
@@ -85,6 +87,53 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
+
+  // Painted white starting line at x = 0 + actual modular starting_block.glb at (-0.55, 0, 0)!
+  const startLine = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.055, 1.4),
+    new THREE.MeshStandardMaterial({ color: 0xf4f4ee, roughness: 0.6 })
+  );
+  startLine.rotation.x = -Math.PI / 2;
+  startLine.position.set(0.0, 0.002, 0);
+  scene.add(startLine);
+
+  const blockAnchor = new THREE.Group();
+  blockAnchor.position.set(-0.55, 0, 0);
+  blockAnchor.visible = false;
+  scene.add(blockAnchor);
+  new GLTFLoader().loadAsync('./models/aaa/track/starting_block.glb').then((gltf) => {
+    gltf.scene.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+    blockAnchor.add(gltf.scene);
+  }).catch(() => undefined);
+
+  const debugBlockTargets: BlockContactTargets = {
+    frontPedalWorld: new THREE.Vector3(-0.45, 0.095, -0.115),
+    rearPedalWorld: new THREE.Vector3(-0.72, 0.095, 0.115),
+    leftHandWorld: new THREE.Vector3(-0.05, 0.018, -0.21),
+    rightHandWorld: new THREE.Vector3(-0.05, 0.018, 0.21),
+    hipsMarksWorld: new THREE.Vector3(-0.51, 0.50, 0.0),
+    hipsSetWorld: new THREE.Vector3(-0.35, 0.70, 0.0),
+    heading: 0,
+  };
+
+  const ikMarkers = new THREE.Group();
+  ikMarkers.visible = false;
+  const markerGeo = new THREE.SphereGeometry(0.028, 10, 8);
+  const addMarker = (pos: THREE.Vector3, col: number) => {
+    const m = new THREE.Mesh(markerGeo, new THREE.MeshBasicMaterial({ color: col }));
+    m.position.copy(pos);
+    ikMarkers.add(m);
+  };
+  addMarker(debugBlockTargets.frontPedalWorld, 0x22c55e);
+  addMarker(debugBlockTargets.rearPedalWorld, 0x22c55e);
+  addMarker(debugBlockTargets.leftHandWorld, 0xf59e0b);
+  addMarker(debugBlockTargets.rightHandWorld, 0xf59e0b);
+  scene.add(ikMarkers);
 
   const [m0, m1, m2, f0, f1, f2] = await Promise.all([
     preloadAthleteGLB('male', 0),
@@ -211,10 +260,11 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
       </select>
     </label>
 
-    <div style="display:flex;gap:10px;margin:6px 0;font-size:10px;">
+    <div style="display:flex;gap:8px;margin:6px 0;font-size:10px;flex-wrap:wrap;">
       <label style="cursor:pointer;"><input id="dbg-hb" type="checkbox" /> Headband</label>
       <label style="cursor:pointer;"><input id="dbg-sl" type="checkbox" /> Sleeve</label>
       <label style="cursor:pointer;"><input id="dbg-skel" type="checkbox" /> Skeleton</label>
+      <label style="cursor:pointer;"><input id="dbg-ik" type="checkbox" /> IK Targets</label>
     </div>
 
     <div style="margin:6px 0;">
@@ -279,6 +329,8 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
 
   const applyNow = () => {
     const nowSec = performance.now() * 0.001;
+    const onBlocks = (style === 'sprint' || style === 'long_sprint') && (posture === 'marks' || posture === 'set');
+    blockAnchor.visible = onBlocks;
     model.setWind(nowSec, 2.0 + speedNorm * 6.0, phase, posture === 'run' ? speedNorm : 0);
     gait.snap({
       posture,
@@ -290,6 +342,7 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
       fatigue: 0,
       time: nowSec,
       reaction,
+      blockTargets: onBlocks ? debugBlockTargets : null,
     });
     updateInfo();
   };
@@ -389,6 +442,9 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
   ui.querySelector<HTMLInputElement>('#dbg-skel')!.addEventListener('change', (e) => {
     showSkeleton = (e.target as HTMLInputElement).checked;
     model.setSkeletonDebugVisible(showSkeleton, scene);
+  });
+  ui.querySelector<HTMLInputElement>('#dbg-ik')!.addEventListener('change', (e) => {
+    ikMarkers.visible = (e.target as HTMLInputElement).checked;
   });
 
   ui.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach((btn) => {

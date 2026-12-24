@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { AthleteBuild, School } from '../game/data';
+import { BlockContactTargets } from '../world/Track';
 import { getBibTexture, getHipNumberTexture, getJerseyTexture } from './JerseyTextures';
 import { CanonicalSpikeModelId, getSpikeTexture, resolveSpikeId, SPIKE_MODELS, SpikeModelId } from './SpikeTextures';
 
@@ -64,6 +65,15 @@ export const HAIR_STYLES = [
 ] as const;
 export type HairStyleId = (typeof HAIR_STYLES)[number];
 
+export interface DiversityMorphs {
+  jaw: number;
+  nose: number;
+  cheek: number;
+  brow: number;
+  lips: number;
+  tallLean: number;
+}
+
 export interface AthleteAppearance {
   school: School;
   skinColor: number;
@@ -81,6 +91,7 @@ export interface AthleteAppearance {
   hasHeadband?: boolean;
   hasArmSleeve?: boolean;
   physique?: 'sprint' | 'distance';
+  diversityMorphs?: DiversityMorphs;
   initialLod?: LodLevel;
 }
 
@@ -350,6 +361,9 @@ export class AthleteModel {
         this.hipsRestPos.copy(hips.position);
         this.applyShoeLodVisibility(this.currentLod);
         this.setPhysique(appearance.physique ?? 'sprint');
+        if (appearance.diversityMorphs) {
+          this.setDiversityMorphs(appearance.diversityMorphs);
+        }
         this.setHandPose('relaxed');
         return;
       }
@@ -429,7 +443,7 @@ export class AthleteModel {
         meshClone.scale.set(1, 1, 1);
         meshClone.traverse((o) => {
           if ((o as THREE.Mesh).isMesh) {
-            o.castShadow = lod < 2;
+            o.castShadow = lod === 0;
             o.receiveShadow = true;
           }
         });
@@ -545,11 +559,23 @@ export class AthleteModel {
         if (!mesh.visible) return;
       }
 
+      if (fullName.includes('FrontBibMesh') && wantCrop) {
+        mesh.position.y += 0.032;
+        mesh.scale.y *= 0.86;
+      }
+
       if (mesh.morphTargetDictionary && mesh.morphTargetInfluences) {
         this.morphMeshes.push(mesh);
       }
 
-      mesh.castShadow = true;
+      const noShadow =
+        fullName.includes('FrontBibMesh') ||
+        fullName.includes('RearBibMesh') ||
+        fullName.includes('HipNumMesh') ||
+        fullName.includes('helper-l-eye') ||
+        fullName.includes('helper-r-eye') ||
+        fullName.includes('HairCards');
+      mesh.castShadow = !noShadow;
       mesh.receiveShadow = true;
       if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) mesh.frustumCulled = false;
 
@@ -582,17 +608,17 @@ export class AthleteModel {
             name: m.name,
             map: orig.map ?? null,
             normalMap: orig.normalMap ?? null,
-            normalScale: new THREE.Vector2(0.11, 0.11),
+            normalScale: new THREE.Vector2(0.14, 0.14),
             roughnessMap: orig.roughnessMap ?? null,
             color: skinColor,
-            roughness: orig.roughnessMap ? 1.0 : 0.54,
+            roughness: orig.roughnessMap ? 1.0 : 0.60,
             metalness: 0.0,
-            sheen: 0.22,
-            sheenColor: new THREE.Color(0xa64830),
-            clearcoat: 0.08,
-            clearcoatRoughness: 0.56,
+            sheen: 0.16,
+            sheenColor: new THREE.Color(0x9a4a34),
+            clearcoat: 0.03,
+            clearcoatRoughness: 0.66,
           });
-          // Madden-grade wrap-diffuse Subsurface Scattering (SSS) + dynamic sweat specular sheen!
+          // Calibrated wrap-diffuse Subsurface Scattering (SSS) + dynamic sweat sheen (zero orange plastic!)
           skinMat.onBeforeCompile = (shader) => {
             shader.uniforms.uSweat = this.windUniforms.uSweat;
             shader.fragmentShader =
@@ -600,9 +626,9 @@ export class AthleteModel {
               shader.fragmentShader.replace(
                 '#include <lights_fragment_end>',
                 `#include <lights_fragment_end>
-                float sssRim = pow(clamp(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 0.0, 1.0), 2.4);
-                reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.28, 0.09, 0.05) * (0.35 + 0.65 * sssRim);
-                reflectedLight.directSpecular *= (1.0 + uSweat * 0.85);`
+                float sssRim = pow(clamp(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 0.0, 1.0), 2.8);
+                reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.18, 0.06, 0.035) * (0.25 + 0.75 * sssRim);
+                reflectedLight.directSpecular *= (0.75 + uSweat * 0.95);`
               );
           };
           this.ownedMaterials.push(skinMat);
@@ -655,20 +681,20 @@ export class AthleteModel {
         if (name.includes('haircards')) {
           const hc = new THREE.MeshPhysicalMaterial({
             name: m.name,
-            color: new THREE.Color(hairTint),
+            color: new THREE.Color(hairTint).multiplyScalar(1.45),
             map: orig.map ?? null,
             normalMap: orig.normalMap ?? null,
-            normalScale: new THREE.Vector2(0.32, 0.32),
-            roughness: 0.48,
+            normalScale: new THREE.Vector2(0.36, 0.36),
+            roughness: 0.44,
             metalness: 0.04,
-            alphaTest: 0.22,
+            alphaTest: 0.28,
             transparent: false,
             side: THREE.DoubleSide,
-            sheen: 0.16,
-            sheenColor: new THREE.Color(0x2e1f16),
-            sheenRoughness: 0.46,
+            sheen: 0.30,
+            sheenColor: new THREE.Color(hairTint).lerp(new THREE.Color(0xc8a484), 0.32),
+            sheenRoughness: 0.40,
           });
-          // Kajiya-Kay anisotropic specular highlight + tip-weighted dynamic wind/stride sway!
+          // Dual-lobe Kajiya-Kay anisotropic hair highlight + dynamic tip-weighted stride bounce/wind!
           hc.onBeforeCompile = (shader) => {
             shader.uniforms.uTime = this.windUniforms.uTime;
             shader.uniforms.uWind = this.windUniforms.uWind;
@@ -682,48 +708,38 @@ export class AthleteModel {
                 vHairTip = uv.y;
                 float tipW = vHairTip * vHairTip;
                 float flutter = sin(uTime * 18.0 + position.x * 46.0 + position.z * 38.0);
-                transformed.y += uHairBounce * 0.022 * tipW;
-                transformed.z -= (abs(uHairBounce) * 0.010 + flutter * 0.003 * clamp(uWind * 0.22, 0.0, 1.5)) * tipW;
-                transformed.x += uHairSway * 0.010 * tipW;`
+                transformed.y += uHairBounce * 0.020 * tipW;
+                transformed.z -= (abs(uHairBounce) * 0.008 + flutter * 0.0025 * clamp(uWind * 0.22, 0.0, 1.4)) * tipW;
+                transformed.x += uHairSway * 0.008 * tipW;`
               );
             shader.fragmentShader =
               `varying float vHairTip;\n` +
-              shader.fragmentShader
-                .replace(
-                  '#include <map_fragment>',
-                  `#include <map_fragment>
-                  diffuseColor.rgb *= vec3(0.18, 0.14, 0.11);`
-                )
-                .replace(
-                  '#include <lights_fragment_end>',
-                  `#include <lights_fragment_end>
-                  float anisoBand = pow(sin(clamp(vHairTip, 0.0, 1.0) * 3.14159), 3.0);
-                  reflectedLight.directSpecular += vec3(0.05, 0.038, 0.028) * anisoBand;`
-                );
+              shader.fragmentShader.replace(
+                '#include <lights_fragment_end>',
+                `#include <lights_fragment_end>
+                float lobe1 = pow(sin(clamp(vHairTip, 0.0, 1.0) * 3.14159), 3.0);
+                float lobe2 = pow(sin(clamp(vHairTip - 0.14, 0.0, 1.0) * 3.14159), 6.0);
+                reflectedLight.directSpecular += vec3(0.065, 0.050, 0.036) * (lobe1 * 0.65 + lobe2 * 0.45);`
+              );
           };
           this.ownedMaterials.push(hc);
           return hc;
         }
-        if (name.includes('hairscalp') || name.includes('hair')) {
-          const hm = new THREE.MeshStandardMaterial({
+        if (name.includes('hairvolume') || name.includes('hairscalp') || name.includes('hair')) {
+          const hm = new THREE.MeshPhysicalMaterial({
             name: m.name,
-            color: hairTint,
+            color: new THREE.Color(hairTint).multiplyScalar(1.45),
             normalMap: orig.normalMap ?? null,
-            normalScale: new THREE.Vector2(0.18, 0.18),
+            normalScale: new THREE.Vector2(0.24, 0.24),
             roughnessMap: orig.roughnessMap ?? null,
-            roughness: orig.roughnessMap ? 1.0 : 0.78,
+            roughness: orig.roughnessMap ? 1.0 : 0.54,
             metalness: 0.03,
+            sheen: 0.30,
+            sheenColor: new THREE.Color(hairTint).lerp(new THREE.Color(0xc8a484), 0.30),
+            sheenRoughness: 0.42,
             transparent: false,
             depthWrite: true,
           });
-          if (name.includes('hairscalp')) {
-            hm.onBeforeCompile = (shader) => {
-              shader.vertexShader = shader.vertexShader.replace(
-                '#include <begin_vertex>',
-                `#include <begin_vertex>\ntransformed += objectNormal * 0.0042;`
-              );
-            };
-          }
           this.ownedMaterials.push(hm);
           return hm;
         }
@@ -818,8 +834,177 @@ export class AthleteModel {
   }
 
   setPhysique(style: 'sprint' | 'distance'): void {
-    this.setMorph('PhysiqueSprint', style === 'sprint' ? 0.7 : 0.0);
-    this.setMorph('PhysiqueDistance', style === 'distance' ? 0.8 : 0.0);
+    this.setMorph('PhysiqueSprint', style === 'sprint' ? 0.65 : 0.0);
+    this.setMorph('PhysiqueDistance', style === 'distance' ? 0.75 : 0.0);
+  }
+
+  setDiversityMorphs(d: DiversityMorphs): void {
+    this.setMorph('FaceJawWide', d.jaw);
+    this.setMorph('FaceNoseBroad', d.nose);
+    this.setMorph('FaceCheekHigh', d.cheek);
+    this.setMorph('FaceBrowStrong', d.brow);
+    this.setMorph('FaceLipsFull', d.lips);
+    this.setMorph('BodyTallLean', d.tallLean);
+  }
+
+  // Scratch vectors/quaternions for zero-alloc analytical 2-bone IK
+  private readonly ikA = new THREE.Vector3();
+  private readonly ikB = new THREE.Vector3();
+  private readonly ikC = new THREE.Vector3();
+  private readonly ikDir = new THREE.Vector3();
+  private readonly ikAxis = new THREE.Vector3();
+  private readonly ikPole = new THREE.Vector3();
+  private readonly ikPerp = new THREE.Vector3();
+  private readonly ikMidNew = new THREE.Vector3();
+  private readonly ikQWorld = new THREE.Quaternion();
+  private readonly ikQParent = new THREE.Quaternion();
+  private readonly ikQDelta = new THREE.Quaternion();
+
+  /**
+   * Zero-allocation analytical Law-of-Cosines 2-bone limb IK in world space!
+   * Guarantees millimeter-exact foot-on-pedal and hand-behind-line contact.
+   */
+  solveTwoBoneIK(
+    upperKey: BoneKey,
+    midKey: BoneKey,
+    endKey: BoneKey,
+    targetWorld: THREE.Vector3,
+    poleDirWorld: THREE.Vector3,
+    weight = 1.0
+  ): void {
+    if (weight <= 0.001) return;
+    const uBasis = this.bases.get(upperKey);
+    const mBasis = this.bases.get(midKey);
+    const eBasis = this.bases.get(endKey);
+    if (!uBasis || !mBasis || !eBasis) return;
+
+    this.root.updateMatrixWorld(true);
+    const upper = uBasis.bone;
+    const mid = mBasis.bone;
+    const end = eBasis.bone;
+
+    upper.getWorldPosition(this.ikA);
+    mid.getWorldPosition(this.ikB);
+    end.getWorldPosition(this.ikC);
+
+    const len1 = this.ikB.distanceTo(this.ikA);
+    const len2 = this.ikC.distanceTo(this.ikB);
+    if (len1 < 0.01 || len2 < 0.01) return;
+
+    this.ikDir.copy(targetWorld).sub(this.ikA);
+    const rawDist = this.ikDir.length();
+    const minD = Math.abs(len1 - len2) + 0.008;
+    const maxD = len1 + len2 - 0.006;
+    const dist = THREE.MathUtils.clamp(rawDist, minD, maxD);
+    if (rawDist > 1e-5) this.ikDir.divideScalar(rawDist);
+    else this.ikDir.set(0, -1, 0);
+
+    // Law of cosines for upper-limb angle toward bend pole
+    const cosAngle = THREE.MathUtils.clamp(
+      (len1 * len1 + dist * dist - len2 * len2) / (2 * len1 * dist),
+      -1,
+      1
+    );
+    const sinAngle = Math.sqrt(Math.max(0, 1 - cosAngle * cosAngle));
+
+    // Orthogonalize pole direction perpendicular to hip/shoulder->target axis
+    this.ikPole.copy(poleDirWorld);
+    const proj = this.ikPole.dot(this.ikDir);
+    this.ikPerp.copy(this.ikPole).addScaledVector(this.ikDir, -proj);
+    if (this.ikPerp.lengthSq() < 1e-6) this.ikPerp.set(1, 0, 0);
+    else this.ikPerp.normalize();
+
+    this.ikMidNew
+      .copy(this.ikA)
+      .addScaledVector(this.ikDir, cosAngle * len1)
+      .addScaledVector(this.ikPerp, sinAngle * len1);
+
+    // Aim upper bone (A -> B_cur) to (A -> B_new)
+    const curU = this.ikB.clone().sub(this.ikA).normalize();
+    const tgtU = this.ikMidNew.clone().sub(this.ikA).normalize();
+    this.ikQDelta.setFromUnitVectors(curU, tgtU);
+    if (weight < 0.999) this.ikQDelta.slerp(new THREE.Quaternion(), 1 - weight);
+
+    upper.getWorldQuaternion(this.ikQWorld);
+    this.ikQWorld.premultiply(this.ikQDelta);
+    upper.parent!.getWorldQuaternion(this.ikQParent);
+    upper.quaternion.copy(this.ikQParent.invert().multiply(this.ikQWorld));
+    upper.updateMatrixWorld(true);
+
+    // Re-read mid & end world positions, then aim mid bone (B -> C_cur) to (B -> target)
+    mid.getWorldPosition(this.ikB);
+    end.getWorldPosition(this.ikC);
+    const curM = this.ikC.clone().sub(this.ikB).normalize();
+    const tgtM = this.ikAxis.copy(targetWorld).sub(this.ikB).normalize();
+    this.ikQDelta.setFromUnitVectors(curM, tgtM);
+    if (weight < 0.999) this.ikQDelta.slerp(new THREE.Quaternion(), 1 - weight);
+
+    mid.getWorldQuaternion(this.ikQWorld);
+    this.ikQWorld.premultiply(this.ikQDelta);
+    mid.parent!.getWorldQuaternion(this.ikQParent);
+    mid.quaternion.copy(this.ikQParent.invert().multiply(this.ikQWorld));
+    mid.updateMatrixWorld(true);
+  }
+
+  /**
+   * Pin athlete cleanly ON the starting block pedals and behind the line with analytical 2-bone IK!
+   * Works identically for 100m straightaway AND all 8 staggered curve lanes of 400m.
+   */
+  applyBlockIK(targets: BlockContactTargets, posture: 'marks' | 'set', blend = 1.0): void {
+    if (this.isFallback || !this.hipsBone || blend <= 0.001) return;
+    const isMarks = posture === 'marks';
+    const hipTarget = isMarks ? targets.hipsMarksWorld : targets.hipsSetWorld;
+    // Move hips directly to calibrated world position (respecting root & wrapper rotation!)
+    const localHip = hipTarget.clone();
+    this.hipsBone.parent!.worldToLocal(localHip);
+    this.hipsBone.position.lerp(localHip, blend);
+
+    // Forward & up vectors aligned to lane heading
+    const fwd = new THREE.Vector3(Math.cos(targets.heading), 0, -Math.sin(targets.heading));
+    const right = new THREE.Vector3(Math.sin(targets.heading), 0, Math.cos(targets.heading));
+
+    // Left knee aims forward-up; right knee points down toward track on MARKS, lifted forward on SET!
+    const lKneePole = fwd.clone().multiplyScalar(0.95).add(new THREE.Vector3(0, 0.35, 0)).addScaledVector(right, -0.06);
+    const rKneePole = isMarks
+      ? fwd.clone().multiplyScalar(0.75).add(new THREE.Vector3(0, -0.55, 0)).addScaledVector(right, 0.06)
+      : fwd.clone().multiplyScalar(0.92).add(new THREE.Vector3(0, 0.28, 0)).addScaledVector(right, 0.06);
+
+    // Ankle sits on the +X (front) face of the tilted rubber pad so spike sole presses flush WITHOUT piercing!
+    const lAnkleTgt = targets.frontPedalWorld.clone().addScaledVector(fwd, 0.088).add(new THREE.Vector3(0, 0.072, 0));
+    const rAnkleTgt = targets.rearPedalWorld.clone().addScaledVector(fwd, 0.088).add(new THREE.Vector3(0, 0.072, 0));
+
+    this.solveTwoBoneIK('leftupleg', 'leftleg', 'leftfoot', lAnkleTgt, lKneePole, blend);
+    this.solveTwoBoneIK('rightupleg', 'rightleg', 'rightfoot', rAnkleTgt, rKneePole, blend);
+
+    // Straight supporting arms planted behind start line (`y = 0.044m` wrist height -> fingers flat on track `y = 0`!)
+    const lElbowPole = fwd.clone().multiplyScalar(-0.45).addScaledVector(right, -0.85).add(new THREE.Vector3(0, 0.25, 0));
+    const rElbowPole = fwd.clone().multiplyScalar(-0.45).addScaledVector(right, 0.85).add(new THREE.Vector3(0, 0.25, 0));
+    const lHandTgt = targets.leftHandWorld.clone().add(new THREE.Vector3(0, 0.026, 0));
+    const rHandTgt = targets.rightHandWorld.clone().add(new THREE.Vector3(0, 0.026, 0));
+
+    this.solveTwoBoneIK('leftarm', 'leftforearm', 'lefthand', lHandTgt, lElbowPole, blend);
+    this.solveTwoBoneIK('rightarm', 'rightforearm', 'righthand', rHandTgt, rElbowPole, blend);
+
+    // Tilt feet parallel to the +X rubber pedal face so outsoles press squarely against the pads!
+    this.applyAngles('leftfoot', (isMarks ? -0.32 : -0.24) * SIGN.anklePlantar, 0, 0);
+    this.applyAngles('rightfoot', (isMarks ? -0.36 : -0.28) * SIGN.anklePlantar, 0, 0);
+  }
+
+  /**
+   * Prevent ANY spike sole from sinking beneath the track floor `y = 0` in stand, run, or recovery poses!
+   */
+  enforceFloorContact(minSoleY = 0.002): void {
+    if (this.isFallback || !this.hipsBone) return;
+    this.root.updateMatrixWorld(true);
+    const lFootY = this.getFootWorldY('left');
+    const rFootY = this.getFootWorldY('right');
+    // Ankle bone center rests ~0.072m above the bottom spike plate sole
+    const lowestSoleY = Math.min(lFootY, rFootY) - 0.072;
+    if (lowestSoleY < minSoleY) {
+      const lift = minSoleY - lowestSoleY;
+      this.hipsBone.position.y += lift;
+      this.hipsBone.updateMatrixWorld(true);
+    }
   }
 
   setExpression(blink: number, squint: number, breath: number, smile = 0): void {

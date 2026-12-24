@@ -636,10 +636,10 @@ def build_single_shoe(spec, tex_paths, side_sign=1.0, prefix="L"):
             rod.data.materials.append(mat_rod)
             created.append(rod)
 
-    # 7. Bezier Crisscrossed Laces + Eyelets
+    # 7. Sleek Flat-Ribbon Bezier Crisscrossed Laces
     l_data = bpy.data.curves.new(f"{prefix}_Laces", type="CURVE")
     l_data.dimensions = "3D"
-    l_data.bevel_depth = 0.0024
+    l_data.bevel_depth = 0.0017
     l_data.bevel_resolution = 2
     for li in range(5):
         t0 = 0.34 + li * 0.055

@@ -17,8 +17,8 @@ import { clamp, Foot, stepPeriod } from '../sim/SprintPhysics';
 import { Hud } from '../ui/Hud';
 import { PhotoFinishLabel, PhotoFinishMeta, Screens } from '../ui/Screens';
 import { Crowd } from '../world/Crowd';
+import { CityEnvironments } from '../world/CityEnvironments';
 import { FinishTape } from '../world/FinishTape';
-import { PhiladelphiaWorld } from '../world/PhiladelphiaWorld';
 import { Stadium } from '../world/Stadium';
 import { Track } from '../world/Track';
 import { TrackParticles } from '../world/TrackParticles';
@@ -78,7 +78,7 @@ export class Game {
   private readonly lighting: Lighting;
   private readonly track: Track;
   private readonly stadium: Stadium;
-  private readonly philadelphia: PhiladelphiaWorld;
+  private readonly cityEnv: CityEnvironments;
   private readonly crowd: Crowd;
   private readonly finishTape = new FinishTape();
   private readonly trackParticles = new TrackParticles();
@@ -158,8 +158,8 @@ export class Game {
     this.stadium.setVolumetricsEnabled(qCfg.volumetrics);
     this.scene.add(this.stadium.group);
 
-    this.philadelphia = new PhiladelphiaWorld();
-    this.scene.add(this.philadelphia.group);
+    this.cityEnv = new CityEnvironments();
+    this.scene.add(this.cityEnv.group);
 
     this.scene.add(this.finishTape.group);
     this.scene.add(this.trackParticles.points);
@@ -663,6 +663,7 @@ export class Game {
           hasHeadband: r.hasHeadband,
           hasArmSleeve: r.hasArmSleeve,
           physique: this.race.isDistance && this.race.eventId !== '400m' ? 'distance' : 'sprint',
+          diversityMorphs: r.diversityMorphs,
           initialLod: useLod,
         },
         tpl
@@ -690,7 +691,7 @@ export class Game {
   private applyLighting(preset: LightingPreset): void {
     this.lighting.apply(preset);
     this.stadium.setNightMode(preset === 'night');
-    this.philadelphia.setNightMode(preset === 'night');
+    this.cityEnv.setNightMode(preset === 'night');
     this.track.setTreesVisible(preset !== 'night');
   }
 
@@ -699,7 +700,7 @@ export class Game {
     this.stadium.setVenue(meta.id);
     this.track.setRubberColor(meta.trackColor);
     this.track.setVenueMode(meta.id);
-    this.philadelphia.setVisible(meta.id === 'franklin');
+    this.cityEnv.setVenue(meta.id);
   }
 
   private async startNewRace(nextSettings: GameSettings): Promise<void> {
@@ -1064,6 +1065,11 @@ export class Game {
             ? r.postRace.reaction
             : 'none';
 
+        const blockTargets =
+          this.race.usesBlocks && (r.posture === 'marks' || r.posture === 'set')
+            ? this.track.getBlockTargets(this.race.eventId, r.lane)
+            : null;
+
         if (this.race.isDistance) {
           gait.update(frameDt, {
             posture: r.posture,
@@ -1076,6 +1082,7 @@ export class Game {
             time: this.elapsed,
             reaction,
             individualOffset: r.individualOffset,
+            blockTargets,
           });
         } else {
           gait.update(frameDt, {
@@ -1091,6 +1098,7 @@ export class Game {
             stumbleTimer: r.state.stumbleTimer,
             reaction,
             individualOffset: r.individualOffset,
+            blockTargets,
           });
         }
       }
@@ -1098,7 +1106,7 @@ export class Game {
 
     this.finishTape.update(frameDt, this.race.wind);
     this.trackParticles.update(frameDt);
-    this.philadelphia.update(this.elapsed);
+    this.cityEnv.update(this.elapsed);
     const leaderDistRem = this.race.event.distance - this.race.getLeaderX();
     this.stadium.updateAtmosphere(this.elapsed, isRaceActive && leaderDistRem <= 40);
 

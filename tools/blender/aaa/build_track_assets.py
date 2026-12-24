@@ -256,8 +256,8 @@ def build_starting_block():
     for px, py in ((-0.52, -0.04), (-0.52, 0.04), (0.35, -0.06), (0.35, 0.06)):
         parts.append(add_cyl("AnchorPin", 0.006, 0.022, (px, py, 0.011), dark_alu, verts=8))
 
-    # Front (left foot) & Rear (right foot) adjustable pedals with rubber waffle pads
-    for px, py, tilt, ang_lbl in ((0.06, -0.115, -0.68, "L"), (-0.20, 0.115, -0.76, "R")):
+    # Front (LEFT foot: Blender +Y -> glTF -Z) & Rear (RIGHT foot: Blender -Y -> glTF +Z) adjustable pedals
+    for px, py, tilt, ang_lbl in ((0.08, 0.115, -0.68, "L"), (-0.19, -0.115, -0.76, "R")):
         # Bracket gusset connecting rail to pedal
         parts.append(add_box(f"Bracket_{ang_lbl}", (0.09, 0.065, 0.04), (px - 0.02, py * 0.65, 0.036), alu, bevel=0.003))
         parts.append(add_box(f"Pedal_{ang_lbl}", (0.028, 0.145, 0.185), (px, py, 0.088), alu, rot=(0, tilt, 0), bevel=0.004))

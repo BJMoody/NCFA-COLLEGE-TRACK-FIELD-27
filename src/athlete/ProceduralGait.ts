@@ -1,5 +1,6 @@
 import { PostRaceReaction } from '../sim/PostRaceBehaviour';
 import { PostureName } from '../sim/Recorder';
+import { BlockContactTargets } from '../world/Track';
 import { AthleteModel, BoneKey, HandPoseName, SIGN } from './AthleteModel';
 
 export type RunningStyle = 'sprint' | 'long_sprint' | '800m' | '1500m' | '5000m' | 'distance';
@@ -27,6 +28,8 @@ export interface GaitInputs {
   reaction?: PostRaceReaction;
   /** Runner seed offset (0..1) so pack athletes never move identically */
   individualOffset?: number;
+  /** Exact starting-block pedal & track hand targets for analytical 2-bone IK */
+  blockTargets?: BlockContactTargets | null;
 }
 
 interface JointEuler {
@@ -186,6 +189,11 @@ export class ProceduralGait {
     this.model.setHipDrop(this.curDrop);
     this.model.setHandPose(this.desiredHandPose);
     this.applyExpressions(inputs);
+    if (inputs.blockTargets && (inputs.posture === 'marks' || inputs.posture === 'set')) {
+      this.model.applyBlockIK(inputs.blockTargets, inputs.posture, 1.0);
+    } else if (!inputs.reaction || inputs.reaction === 'none') {
+      this.model.enforceFloorContact(0.002);
+    }
   }
 
   update(dt: number, inputs: GaitInputs, smoothRate = 18): void {
@@ -203,6 +211,11 @@ export class ProceduralGait {
     this.model.setHipDrop(this.curDrop);
     this.model.setHandPose(this.desiredHandPose);
     this.applyExpressions(inputs);
+    if (inputs.blockTargets && (inputs.posture === 'marks' || inputs.posture === 'set')) {
+      this.model.applyBlockIK(inputs.blockTargets, inputs.posture, 1.0);
+    } else if (!inputs.reaction || inputs.reaction === 'none') {
+      this.model.enforceFloorContact(0.002);
+    }
   }
 
   private applyExpressions(inp: GaitInputs): void {
@@ -458,7 +471,7 @@ export class ProceduralGait {
       this.setTarget('leftarm', 0.48 * SIGN.shoulderFlex, -0.14, 0);
       this.setTarget('rightarm', 0.48 * SIGN.shoulderFlex, 0.14, 0);
       this.desiredHandPose = 'relaxed';
-      this.tgtDrop = 0.60;
+      this.tgtDrop = 0.72;
     } else if (reaction === 'lie_back') {
       this.setTarget('hips', -1.52, 0, 0);
       this.setTarget('spine', breath * 0.6 * SIGN.spineLean, 0, 0);
