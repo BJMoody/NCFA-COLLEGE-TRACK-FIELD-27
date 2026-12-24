@@ -193,6 +193,49 @@ export function updateDistanceDrafting(runners: readonly { state: DistanceState 
 }
 
 /**
+ * V3 Rival-Aware Pack Tactics & Separation:
+ * - Prevents AI/pack runners from ghosting/overlapping through one another or cutting inside rail.
+ * - Detects slower runners directly ahead post-breakline and steers outward to overtake cleanly!
+ */
+export function updateDistancePackTactics(
+  runners: readonly { state: DistanceState; ai: DistanceAIConfig | null; isPlayer: boolean }[],
+  dt: number
+): void {
+  for (let i = 0; i < runners.length; i++) {
+    const ra = runners[i];
+    const a = ra.state;
+    if (!a.started || a.finished || a.dq) continue;
+    if (a.x - a.staggerCourse < a.breakDistance) continue;
+
+    let blockedAhead = false;
+    for (let j = 0; j < runners.length; j++) {
+      if (i === j) continue;
+      const b = runners[j].state;
+      if (b.finished || b.dq) continue;
+      const ahead = b.x - a.x;
+      const dLane = b.laneFloat - a.laneFloat;
+
+      // Soft physical elbow-room separation so athletes never overlap inside each other
+      if (Math.abs(ahead) < 0.72 && Math.abs(dLane) < 0.56) {
+        const pushDir = dLane >= 0 ? -1 : 1;
+        a.laneFloat = clamp(a.laneFloat + pushDir * 1.15 * dt, 1.06, 7.6);
+      }
+
+      // AI overtaking lookahead
+      if (!ra.isPlayer && ahead > 0.55 && ahead < 3.4 && Math.abs(dLane) < 0.68 && a.v >= b.v - 0.15) {
+        blockedAhead = true;
+      }
+    }
+
+    if (!ra.isPlayer && ra.ai) {
+      if (blockedAhead) {
+        a.laneFloat = clamp(a.laneFloat + 1.18 * dt, 1.06, 4.6);
+      }
+    }
+  }
+}
+
+/**
  * Step length calibrated strictly to real velocity:
  * At 1500m 22.7 km/h (6.31 m/s): stepLen ~ 1.92m -> ~197 steps/min!
  */

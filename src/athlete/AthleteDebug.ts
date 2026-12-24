@@ -114,10 +114,10 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
   const debugBlockTargets: BlockContactTargets = {
     frontPedalWorld: new THREE.Vector3(-0.45, 0.095, -0.115),
     rearPedalWorld: new THREE.Vector3(-0.72, 0.095, 0.115),
-    leftHandWorld: new THREE.Vector3(-0.05, 0.018, -0.21),
-    rightHandWorld: new THREE.Vector3(-0.05, 0.018, 0.21),
-    hipsMarksWorld: new THREE.Vector3(-0.51, 0.50, 0.0),
-    hipsSetWorld: new THREE.Vector3(-0.35, 0.70, 0.0),
+    leftHandWorld: new THREE.Vector3(-0.05, 0.014, -0.21),
+    rightHandWorld: new THREE.Vector3(-0.05, 0.014, 0.21),
+    hipsMarksWorld: new THREE.Vector3(-0.48, 0.44, 0.0),
+    hipsSetWorld: new THREE.Vector3(-0.32, 0.61, 0.0),
     heading: 0,
   };
 
@@ -198,6 +198,8 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
   let phase = 0.25;
   let speedNorm = 0.95;
   let leanAmount = 0;
+  let isWalking = false;
+  let isBlockClear = false;
   let lastFrameT = performance.now();
 
   const ui = document.createElement('div');
@@ -209,7 +211,7 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
     overflow-y:auto;
   `;
   ui.innerHTML = `
-    <div style="font-size:13px;font-weight:900;letter-spacing:.06em;margin-bottom:8px;color:#f2c318;">ATHLETE V2 RIG DEBUG (?debug=athlete)</div>
+    <div style="font-size:13px;font-weight:900;letter-spacing:.06em;margin-bottom:8px;color:#f2c318;">ATHLETE V3 RIG &amp; IK DEBUG (?debug=athlete)</div>
 
     <div style="display:flex;gap:4px;margin-bottom:6px;">
       <button id="dbg-build-m" style="flex:1;background:#f2c318;color:#080b10;border:none;padding:4px 6px;cursor:pointer;font-weight:900;font-size:10px;">MALE</button>
@@ -294,6 +296,8 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
             `<button data-p="${p}" style="background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:4px 7px;cursor:pointer;font-weight:700;text-transform:uppercase;font-size:10px;">${p}</button>`
         )
         .join('')}
+      <button id="dbg-walk" style="background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:4px 7px;cursor:pointer;font-weight:700;font-size:10px;">WALK</button>
+      <button id="dbg-clear" style="background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:4px 7px;cursor:pointer;font-weight:700;font-size:10px;">BLOCK CLR</button>
     </div>
 
     <label style="display:block;margin:4px 0;">Post-Race Reaction (Phase 18):
@@ -322,7 +326,9 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
       `Apparel: ${apparelTop} / ${apparelBottom} (${bibMode})`,
       `Hair: ${hairStyle}`,
       `Spike: ${meta?.label ?? model.activeSpikeId} (${model.hasAttachedSpikes})`,
-      `State: ${posture} | Style: ${style} | React: ${reaction}`,
+      `State: ${posture} | MG: ${gait.lastMotionState} | Style: ${style}`,
+      `React: ${reaction} | Flight: ${gait.lastTelemetry.flightActive}`,
+      `Stance L/R: ${gait.lastTelemetry.inStanceL ? 'ON' : '-'} / ${gait.lastTelemetry.inStanceR ? 'ON' : '-'} | Drift: ${(Math.max(gait.lastTelemetry.leftDriftM, gait.lastTelemetry.rightDriftM) * 100).toFixed(2)}cm`,
       `Phase: ${phase.toFixed(2)} | Speed s: ${speedNorm.toFixed(2)}`,
     ].join('\n');
   };
@@ -337,7 +343,8 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
       style,
       phase,
       s: speedNorm,
-      xDist: 45,
+      xDist: isBlockClear ? 1.8 : 45,
+      isWalking,
       leanAmount: posture === 'lean' ? 1 : leanAmount,
       fatigue: 0,
       time: nowSec,
@@ -466,10 +473,32 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
   ui.querySelectorAll<HTMLButtonElement>('[data-p]').forEach((btn) => {
     btn.addEventListener('click', () => {
       posture = btn.dataset.p as PostureName;
+      isWalking = false;
+      isBlockClear = false;
       if (posture !== 'stand') reaction = 'none';
       leanAmount = posture === 'lean' ? 1 : 0;
       applyNow();
     });
+  });
+
+  ui.querySelector('#dbg-walk')!.addEventListener('click', () => {
+    posture = 'run';
+    reaction = 'none';
+    isWalking = true;
+    isBlockClear = false;
+    playing = true;
+    btnPlay.textContent = 'PAUSE';
+    applyNow();
+  });
+
+  ui.querySelector('#dbg-clear')!.addEventListener('click', () => {
+    posture = 'run';
+    style = 'sprint';
+    reaction = 'none';
+    isWalking = false;
+    isBlockClear = true;
+    leanAmount = 0;
+    applyNow();
   });
 
   ui.querySelector<HTMLSelectElement>('#dbg-reaction')!.addEventListener('change', (e) => {
@@ -518,7 +547,8 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
         style,
         phase,
         s: speedNorm,
-        xDist: 45,
+        xDist: isBlockClear ? 1.8 : 45,
+        isWalking,
         leanAmount: 0,
         fatigue: 0,
         time: now * 0.001,

@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "simtest": "tsx scripts/simtest.ts"
+    "simtest": "tsx scripts/simtest.ts",
+    "motiontest": "tsx scripts/motiontest.ts"
   },
   "dependencies": {
     "three": "^0.180.0"

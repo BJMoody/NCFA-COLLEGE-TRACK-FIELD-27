@@ -248,6 +248,7 @@ export class Track {
   private readonly trackMat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
   private readonly blockAnchors: THREE.Group[] = [];
   private readonly speakerAnchors: THREE.Group[] = [];
+  private readonly laneWedgeAnchors: THREE.Group[] = [];
   private readonly blockFallbacks: THREE.Object3D[] = [];
   private readonly pitFallback: THREE.Object3D[] = [];
   private readonly pvFallback: THREE.Object3D[] = [];
@@ -370,17 +371,17 @@ export class Track {
     addFlat(arcStrip(CURVE2_CX, CURVE_CZ, CURVE_R + TRACK_WIDTH, CURVE_R + TRACK_WIDTH + 2.74, -Math.PI / 2, -Math.PI * 1.5, -0.005, 128), apronMat);
     addFlat(arcStrip(CURVE2_CX, CURVE_CZ, CURVE_R - 1.2, CURVE_R, -Math.PI / 2, -Math.PI * 1.5, -0.005, 128), apronMat);
 
-    // 3. Lane lines (0.05m wide painted strips at y=0.003) — 112-segment curves
+    // 3. Lane lines (0.05m wide painted strips at y=0.009 to eliminate curve Z-fighting) — 112-segment curves
     const lw = 0.05;
     for (let i = 0; i <= NUM_LANES; i++) {
       const z = i * LANE_WIDTH;
-      addFlat(rectStrip(-10, 125, z - lw / 2, z + lw / 2, 0.003), lineMat, false);
+      addFlat(rectStrip(-10, 125, z - lw / 2, z + lw / 2, 0.009), lineMat, false);
 
       const r = CURVE_R + i * LANE_WIDTH;
-      addFlat(arcStrip(CURVE1_CX, CURVE_CZ, r - lw / 2, r + lw / 2, Math.PI / 2, -Math.PI / 2, 0.003, 112), lineMat, false);
+      addFlat(arcStrip(CURVE1_CX, CURVE_CZ, r - lw / 2, r + lw / 2, Math.PI / 2, -Math.PI / 2, 0.009, 112), lineMat, false);
       const bz = BACK_Z - i * LANE_WIDTH;
-      addFlat(rectStrip(CURVE2_CX, CURVE1_CX, bz - lw / 2, bz + lw / 2, 0.003), lineMat, false);
-      addFlat(arcStrip(CURVE2_CX, CURVE_CZ, r - lw / 2, r + lw / 2, -Math.PI / 2, -Math.PI * 1.5, 0.003, 112), lineMat, false);
+      addFlat(rectStrip(CURVE2_CX, CURVE1_CX, bz - lw / 2, bz + lw / 2, 0.009), lineMat, false);
+      addFlat(arcStrip(CURVE2_CX, CURVE_CZ, r - lw / 2, r + lw / 2, -Math.PI / 2, -Math.PI * 1.5, 0.009, 112), lineMat, false);
     }
 
     // 10m straightaway distance tick marks along Lane 1 & Lane 8 edges
@@ -889,9 +890,68 @@ export class Track {
       this.speakerAnchors.push(spkAnchor);
       this.group.add(anchor);
       this.group.add(spkAnchor);
+
+      // V3 NCFA Collegiate Lane-Number Wedge Block (original navy/gold aesthetic, London 2012 REF-002/010 feel!)
+      const wedge = this.buildLaneWedge(lane);
+      this.laneWedgeAnchors.push(wedge);
+      this.group.add(wedge);
+    }
+
+    // Finish-line lane-number markers (x = 100.35m)
+    for (let lane = 1; lane <= NUM_LANES; lane++) {
+      const fw = this.buildLaneWedge(lane);
+      fw.position.set(100.35, 0, laneCenterZ(lane) + 0.50);
+      fw.rotation.y = Math.PI * 0.5;
+      fw.scale.setScalar(0.82);
+      this.group.add(fw);
     }
 
     this.setStartingBlocksForEvent('100m');
+  }
+
+  private buildLaneWedge(lane: number): THREE.Group {
+    const grp = new THREE.Group();
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0);
+    shape.lineTo(0.28, 0);
+    shape.lineTo(0, 0.28);
+    shape.closePath();
+    const wGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.26, bevelEnabled: false });
+    wGeo.translate(-0.14, 0, -0.13);
+    const body = new THREE.Mesh(
+      wGeo,
+      new THREE.MeshStandardMaterial({ color: 0x0b2244, roughness: 0.52, metalness: 0.08 })
+    );
+    body.castShadow = true;
+    body.receiveShadow = true;
+    grp.add(body);
+
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#0b2244';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = '#f2c318';
+    ctx.fillRect(0, 0, 128, 12);
+    ctx.fillRect(0, 116, 128, 12);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 84px "Arial Narrow", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(lane), 64, 68);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const face = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.25, 0.34),
+      new THREE.MeshBasicMaterial({ map: tex })
+    );
+    face.position.set(0.01, 0.145, 0.005);
+    face.rotation.order = 'YXZ';
+    face.rotation.y = Math.PI / 2;
+    face.rotation.x = -Math.PI / 4;
+    grp.add(face);
+    return grp;
   }
 
   /**
@@ -907,9 +967,11 @@ export class Track {
       const lane = i + 1;
       const ba = this.blockAnchors[i];
       const sa = this.speakerAnchors[i];
+      const wa = this.laneWedgeAnchors[i];
       if (!ba || !sa) continue;
       ba.visible = show;
       sa.visible = show;
+      if (wa) wa.visible = show;
       if (!show) continue;
 
       if (eventId === '100m') {
@@ -917,14 +979,23 @@ export class Track {
         ba.rotation.set(0, 0, 0);
         sa.position.set(-1.18, 0.0, laneCenterZ(lane));
         sa.rotation.set(0, 0, 0);
+        if (wa) {
+          wa.position.set(0.18, 0.0, laneCenterZ(lane) + 0.48);
+          wa.rotation.set(0, Math.PI * 0.5, 0);
+        }
       } else {
         const c = start400Course + oneTurnStaggerCourse(lane) * 2;
         const bp = ovalPoint(c - 0.55, lane);
         const sp = ovalPoint(c - 1.18, lane);
+        const wp = ovalPoint(c + 0.18, lane + 0.4);
         ba.position.set(bp.x, 0.0, bp.z);
         ba.rotation.set(0, bp.heading, 0);
         sa.position.set(sp.x, 0.0, sp.z);
         sa.rotation.set(0, sp.heading, 0);
+        if (wa) {
+          wa.position.set(wp.x, 0.0, wp.z);
+          wa.rotation.set(0, wp.heading + Math.PI * 0.5, 0);
+        }
       }
     }
     void this.currentEventId;
@@ -1057,10 +1128,10 @@ export class Track {
     return {
       frontPedalWorld: localToWorld(0.10, 0.095, -0.115),
       rearPedalWorld: localToWorld(-0.17, 0.095, 0.115),
-      leftHandWorld: localToWorld(0.50, 0.018, -0.21),
-      rightHandWorld: localToWorld(0.50, 0.018, 0.21),
-      hipsMarksWorld: localToWorld(0.04, 0.50, 0.0),
-      hipsSetWorld: localToWorld(0.20, 0.70, 0.0),
+      leftHandWorld: localToWorld(0.50, 0.014, -0.21),
+      rightHandWorld: localToWorld(0.50, 0.014, 0.21),
+      hipsMarksWorld: localToWorld(0.07, 0.44, 0.0),
+      hipsSetWorld: localToWorld(0.23, 0.61, 0.0),
       heading: anchor.rotation.y,
     };
   }

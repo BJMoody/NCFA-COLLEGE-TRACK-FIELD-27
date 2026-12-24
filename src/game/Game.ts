@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { AthleteModel, preloadAllSpikes, preloadAthleteGLB } from '../athlete/AthleteModel';
+import { AnimationDiagnostics } from '../athlete/AnimationDiagnostics';
+import { AthleteModel, LodLevel, preloadAllSpikes, preloadAthleteGLB, preloadSpikeGLB } from '../athlete/AthleteModel';
+import { walkPhaseStep } from '../athlete/MotionGraph';
 import { ProceduralGait, RunningStyle } from '../athlete/ProceduralGait';
 import { DISTANCE_SPIKE_IDS, SPRINT_SPIKE_IDS, SpikeModelId } from '../athlete/SpikeTextures';
 import { Announcer } from '../audio/Announcer';
@@ -12,13 +14,14 @@ import { Lighting } from '../render/Lighting';
 import { getQualityConfig, Renderer, resolveQualityTier } from '../render/Renderer';
 import { Race, RunnerEntry } from '../sim/Race';
 import { createRaceStateMachine, RacePhase } from '../sim/RaceStateMachine';
-import { RecordedRunnerSample, PostureName } from '../sim/Recorder';
+import { createEmptyRunnerSample, RecordedRunnerSample } from '../sim/Recorder';
 import { clamp, Foot, stepPeriod } from '../sim/SprintPhysics';
 import { Hud } from '../ui/Hud';
 import { PhotoFinishLabel, PhotoFinishMeta, Screens } from '../ui/Screens';
 import { Crowd } from '../world/Crowd';
 import { CityEnvironments } from '../world/CityEnvironments';
 import { FinishTape } from '../world/FinishTape';
+import { MeetPersonnel } from '../world/MeetPersonnel';
 import { Stadium } from '../world/Stadium';
 import { Track } from '../world/Track';
 import { TrackParticles } from '../world/TrackParticles';
@@ -79,6 +82,7 @@ export class Game {
   private readonly track: Track;
   private readonly stadium: Stadium;
   private readonly cityEnv: CityEnvironments;
+  private readonly meetPersonnel: MeetPersonnel;
   private readonly crowd: Crowd;
   private readonly finishTape = new FinishTape();
   private readonly trackParticles = new TrackParticles();
@@ -122,7 +126,9 @@ export class Game {
   private gearDragging = false;
   private gearLastX = 0;
   private snapNextCam = false;
-  private readonly postRacePos = new Map<number, { x: number; z: number }>();
+  private readonly postRacePos = new Map<number, { x: number; z: number; heading: number; walkPhase: number }>();
+  private readonly motionDiag = new AnimationDiagnostics();
+  private glbTemplateLod2: THREE.Group | null = null;
 
   // Replay / Photo-finish state (Phase 11 interactive — NO auto-dismiss!)
   private replayActive = false;
@@ -144,7 +150,7 @@ export class Game {
     const qCfg = getQualityConfig(qTier);
     this.gfx = new Renderer(canvas, qCfg);
 
-    this.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 5000);
+    this.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.45, 4200);
     this.gfx.initComposer(this.scene, this.camera);
 
     this.lighting = new Lighting(this.scene, this.gfx);
@@ -161,6 +167,9 @@ export class Game {
     this.cityEnv = new CityEnvironments();
     this.scene.add(this.cityEnv.group);
 
+    this.meetPersonnel = new MeetPersonnel();
+    this.scene.add(this.meetPersonnel.group);
+
     this.scene.add(this.finishTape.group);
     this.scene.add(this.trackParticles.points);
 
@@ -170,21 +179,15 @@ export class Game {
       this.stadium.backSeats,
       qCfg.crowdCount,
       homeSchool.primary,
-      homeSchool.secondary
+      homeSchool.secondary,
+      this.stadium.curveSeats
     );
     this.scene.add(this.crowd.group);
 
     this.scene.add(this.athletesGroup);
     this.camDirector = new CameraDirector(this.camera);
 
-    this.replaySamples = Array.from({ length: NUM_LANES }, () => ({
-      x: 0,
-      phase: 0,
-      s: 0,
-      leanAmount: 0,
-      posture: 'run' as PostureName,
-      fatigue: 0,
-    }));
+    this.replaySamples = Array.from({ length: NUM_LANES }, () => createEmptyRunnerSample());
 
     this.race = new Race(this.settings, this.seedCounter++, this.playerPB);
 
@@ -249,6 +252,7 @@ export class Game {
     this.applyVenue(this.settings.venueId ?? 'hayward');
     this.applyLighting(this.settings.lighting);
     this.track.setStartingBlocksForEvent(this.race.eventId);
+    this.meetPersonnel.setEvent(this.race.eventId);
 
     // Handle immediate global utility keys (mute, camera, pause, skips)
     this.input.onPress((ev) => this.handleImmediateInput(ev));
@@ -612,15 +616,22 @@ export class Game {
   };
 
   private async initAssets(): Promise<void> {
+    const activeSpike = (this.settings.spikeModel ?? 'maxfly2') as SpikeModelId;
     const [lod0, lod1] = await Promise.all([
       preloadAthleteGLB(this.settings.athleteBuild, 0),
       preloadAthleteGLB(this.settings.athleteBuild, 1),
-      preloadAllSpikes(),
+      preloadSpikeGLB(activeSpike, 0),
     ]);
     this.glbTemplate = lod0;
     this.glbTemplateLod1 = lod1 ?? lod0;
     this.spawnAthletes();
     this.screens.setReady();
+
+    // Non-blocking background streaming for LOD2, remaining spikes & opposite build
+    void preloadAthleteGLB(this.settings.athleteBuild, 2).then((t) => {
+      this.glbTemplateLod2 = t;
+    });
+    void preloadAllSpikes();
   }
 
   private spawnAthletes(): void {
@@ -713,6 +724,7 @@ export class Game {
     this.applyVenue(this.settings.venueId ?? 'hayward');
     this.applyLighting(this.settings.lighting);
     this.track.setStartingBlocksForEvent(this.race.eventId);
+    this.meetPersonnel.setEvent(this.race.eventId);
     if (buildChanged) {
       const [lod0, lod1] = await Promise.all([
         preloadAthleteGLB(this.settings.athleteBuild, 0),
@@ -728,8 +740,11 @@ export class Game {
     this.finishTapeSnapped = false;
     this.finishTape.reset();
     this.trackParticles.reset();
+    this.postRacePos.clear();
+    this.motionDiag.reset();
     this.race = new Race(this.settings, this.seedCounter++, this.playerPB);
     this.track.setStartingBlocksForEvent(this.race.eventId);
+    this.meetPersonnel.setEvent(this.race.eventId);
     this.spawnAthletes();
     this.fsm.transition('INTRO_FLYOVER');
   }
@@ -784,14 +799,7 @@ export class Game {
     const tSpan = 0.85;
     const rowH = h / NUM_LANES;
     const finishDist = this.race.event.distance;
-    const scratch: RecordedRunnerSample[] = Array.from({ length: NUM_LANES }, () => ({
-      x: 0,
-      phase: 0,
-      s: 0,
-      leanAmount: 0,
-      posture: 'run' as PostureName,
-      fatigue: 0,
-    }));
+    const scratch: RecordedRunnerSample[] = Array.from({ length: NUM_LANES }, () => createEmptyRunnerSample());
 
     // Lane dividers
     for (let l = 0; l < NUM_LANES; l++) {
@@ -1005,59 +1013,131 @@ export class Game {
         const model = this.athleteModels[i];
         const gait = this.gaits[i];
         if (!model || !gait) continue;
-        model.root.position.set(s.x, 0, laneCenterZ(this.race.runners[i].lane));
-        model.setWind(this.elapsed, Math.abs(this.race.wind) + s.s * 7.5, s.phase, s.s);
+        // V3 Curve & Pack Replay: restore authoritative world transform + heading + bank!
+        model.root.position.set(s.worldX, 0, s.worldZ);
+        model.setWorldHeading(s.heading, s.curveBank);
+        model.forceLOD(0);
+        model.setWind(this.elapsed, Math.abs(this.race.wind) + s.speedMs * 0.65, s.phase, s.s);
         gait.update(frameDt, {
           posture: s.posture,
           style,
           phase: s.phase,
           s: s.s,
+          speedMs: s.speedMs,
+          worldHeading: s.heading,
           xDist: s.x,
           leanAmount: s.leanAmount,
           fatigue: s.fatigue,
           time: this.elapsed,
+          reaction: s.reaction,
           individualOffset: this.race.runners[i].individualOffset,
         });
       }
     } else {
+      const heroIdx =
+        this.fsm.current === 'ATHLETE_INTROS'
+          ? this.introIndex % NUM_LANES
+          : this.fsm.current === 'RESULTS' && this.race.winnerIndex != null
+            ? this.race.winnerIndex
+            : this.race.player.index;
+
       for (let i = 0; i < this.race.runners.length; i++) {
         const r = this.race.runners[i];
         const model = this.athleteModels[i];
         const gait = this.gaits[i];
         if (!model || !gait) continue;
 
+        // V3 Post-Race Action Graph: translate ONLY during run_out, walk_to_apron, or walk_off!
         let drawX = r.worldX;
         let drawZ = r.worldZ;
-        if (r.postRace.stage === 'walk_off' || r.postRace.stage === 'recover') {
-          const prev = this.postRacePos.get(r.index) ?? { x: r.worldX, z: r.worldZ };
-          const rate = r.postRace.stage === 'walk_off' ? 0.85 : 0.35;
-          const alpha = 1 - Math.exp(-frameDt * rate);
-          prev.x += (r.postRace.destX - prev.x) * alpha;
-          prev.z += (r.postRace.destZ - prev.z) * alpha;
+        let drawHeading = r.heading;
+        let drawBank = r.curveBank;
+        let isWalking = false;
+        let walkPhase = this.race.isDistance ? r.distState.phase : r.state.phase;
+        let effectiveSpeedMs = this.race.isDistance ? r.distState.v : r.state.v;
+
+        if (r.postRace.stage === 'walk_to_apron' || r.postRace.stage === 'walk_off') {
+          isWalking = true;
+          drawBank = 0;
+          const prev = this.postRacePos.get(r.index) ?? {
+            x: r.worldX,
+            z: r.worldZ,
+            heading: r.heading,
+            walkPhase: 0,
+          };
+          const tx = r.postRace.stage === 'walk_to_apron' ? r.postRace.destX : r.postRace.walkOffX;
+          const tz = r.postRace.stage === 'walk_to_apron' ? r.postRace.destZ : r.postRace.walkOffZ;
+          const dx = tx - prev.x;
+          const dz = tz - prev.z;
+          const dist = Math.hypot(dx, dz);
+          const walkSpeed = r.postRace.stage === 'walk_off' ? 1.32 : 1.48;
+          if (dist > 0.08) {
+            const stepM = Math.min(dist, walkSpeed * frameDt);
+            prev.x += (dx / dist) * stepM;
+            prev.z += (dz / dist) * stepM;
+            prev.heading = Math.atan2(-dz, dx);
+            prev.walkPhase = (prev.walkPhase + walkPhaseStep(walkSpeed, frameDt)) % 1;
+            effectiveSpeedMs = walkSpeed;
+          } else {
+            effectiveSpeedMs = 0;
+            if (r.postRace.stage === 'walk_to_apron') {
+              r.postRace.stage = 'react';
+              r.postRace.stageTime = 0;
+            }
+          }
           this.postRacePos.set(r.index, prev);
           drawX = prev.x;
           drawZ = prev.z;
+          drawHeading = prev.heading;
+          walkPhase = prev.walkPhase;
+        } else if (r.postRace.stage === 'react' || r.postRace.stage === 'recover') {
+          // STRICT ZERO-SLIDE GUARANTEE: lock runner position during static reaction/recovery!
+          const prev = this.postRacePos.get(r.index) ?? {
+            x: r.worldX,
+            z: r.worldZ,
+            heading: r.heading,
+            walkPhase: 0,
+          };
+          this.postRacePos.set(r.index, prev);
+          drawX = prev.x;
+          drawZ = prev.z;
+          drawHeading = prev.heading;
+          drawBank = 0;
+          effectiveSpeedMs = 0;
+        } else if (r.postRace.stage === 'run_out') {
+          this.postRacePos.set(r.index, { x: r.worldX, z: r.worldZ, heading: r.heading, walkPhase: 0 });
         }
+
         model.root.position.set(drawX, 0, drawZ);
-        model.setWorldHeading(r.heading, r.curveBank);
-        model.updateLOD(this.camera.position.distanceTo(model.root.position));
-        const speedMs = this.race.isDistance ? r.distState.v : r.state.v;
-        const stridePhase = this.race.isDistance ? r.distState.phase : r.state.phase;
-        const speedNorm = this.race.isDistance
-          ? clamp(r.distState.v / 8.5, 0, 1)
-          : clamp(r.state.v / 11, 0, 1);
+        model.setWorldHeading(drawHeading, drawBank);
+        const camDist = this.camera.position.distanceTo(model.root.position);
+        const desiredLod: LodLevel =
+          i === heroIdx || this.gearPreviewOpen || camDist < 14
+            ? 0
+            : camDist < 32
+              ? 1
+              : 2;
+        model.forceLOD(i === heroIdx || this.gearPreviewOpen ? 0 : null);
+        if (i !== heroIdx && !this.gearPreviewOpen) model.updateLOD(camDist);
+        void desiredLod;
+
+        const speedNorm = isWalking
+          ? clamp(effectiveSpeedMs / 2.2, 0, 1)
+          : this.race.isDistance
+            ? clamp(effectiveSpeedMs / 8.5, 0, 1)
+            : clamp(effectiveSpeedMs / 11, 0, 1);
         model.setWind(
           this.elapsed,
-          Math.abs(this.race.wind) + speedMs * 0.65,
-          stridePhase,
-          r.posture === 'run' || r.posture === 'lean' || r.posture === 'decel' ? speedNorm : 0
+          Math.abs(this.race.wind) + effectiveSpeedMs * 0.65,
+          walkPhase,
+          isWalking || r.posture === 'run' || r.posture === 'lean' || r.posture === 'decel' ? speedNorm : 0
         );
         const curFatigue = this.race.isDistance ? r.distState.accumulatedFatigue : r.state.fatigue;
         model.setSweat(clamp(curFatigue * 1.15 + (isRaceActive ? 0.12 : 0), 0, 1));
 
         // Phase 19: Subtle sprint push-off specks only (no smoky distance clouds!)
-        if (!this.race.isDistance && isRaceActive && speedMs > 5.0 && Math.random() < (r.isPlayer ? 0.25 : 0.14)) {
-          this.trackParticles.emit(drawX, drawZ, r.heading, Math.min(1.0, speedMs / 10.5));
+        if (!this.race.isDistance && isRaceActive && !isWalking && effectiveSpeedMs > 5.0 && Math.random() < (r.isPlayer ? 0.25 : 0.14)) {
+          this.trackParticles.emit(drawX, drawZ, drawHeading, Math.min(1.0, effectiveSpeedMs / 10.5));
         }
 
         const reaction =
@@ -1074,13 +1154,17 @@ export class Game {
           gait.update(frameDt, {
             posture: r.posture,
             style,
-            phase: r.distState.phase,
-            s: clamp(r.distState.v / 8.5, 0, 1),
+            phase: walkPhase,
+            s: speedNorm,
+            speedMs: effectiveSpeedMs,
+            worldHeading: drawHeading,
             xDist: r.distState.x,
             leanAmount: 0,
             fatigue: r.distState.fatigue,
             time: this.elapsed,
+            postRaceStage: r.postRace.stage,
             reaction,
+            isWalking,
             individualOffset: r.individualOffset,
             blockTargets,
           });
@@ -1088,20 +1172,26 @@ export class Game {
           gait.update(frameDt, {
             posture: r.posture,
             style,
-            phase: r.state.phase,
-            s: clamp(r.state.v / 11, 0, 1),
+            phase: walkPhase,
+            s: speedNorm,
+            speedMs: effectiveSpeedMs,
+            worldHeading: drawHeading,
             xDist: r.state.x,
             leanAmount: r.leanAmount,
             fatigue: r.state.fatigue,
             time: this.elapsed,
             accel: r.state.accel,
             stumbleTimer: r.state.stumbleTimer,
+            postRaceStage: r.postRace.stage,
             reaction,
+            isWalking,
             individualOffset: r.individualOffset,
             blockTargets,
           });
         }
+        this.motionDiag.record(r.isPlayer, gait.lastMotionState, style, effectiveSpeedMs, gait.lastTelemetry);
       }
+      (window as unknown as Record<string, unknown>).__ncfaMotion = this.motionDiag.snapshot();
     }
 
     this.finishTape.update(frameDt, this.race.wind);

@@ -14,6 +14,7 @@ export class Stadium {
   readonly group = new THREE.Group();
   readonly mainSeats: SeatTransform[] = [];
   readonly backSeats: SeatTransform[] = [];
+  readonly curveSeats: SeatTransform[] = [];
   readonly floodBanks: THREE.Mesh[] = [];
   readonly floodHalos: THREE.Sprite[] = [];
   private readonly floodBeams: THREE.Mesh[] = [];
@@ -271,20 +272,76 @@ export class Stadium {
       }
     }
 
-    // Grass Berms at east/west curve ends
-    const bermGeo = new THREE.PlaneGeometry(55, 14);
-    for (const [bx, bz, ry] of [
-      [-40, -36.5, Math.PI / 2],
-      [158, -36.5, -Math.PI / 2],
-    ] as const) {
-      const berm = new THREE.Mesh(bermGeo, bermMat);
-      berm.position.set(bx, 3.2, bz);
-      berm.rotation.order = 'YXZ';
-      berm.rotation.y = ry;
-      berm.rotation.x = -0.35;
-      berm.receiveShadow = true;
-      this.group.add(berm);
-    }
+    // V3 Continuous 360° Curved East & West Endzone Grandstands (replaces bare grass berms!)
+    const endRows = 14;
+    const endInnerR = CURVE_R + 15.0; // outside Lane 8 apron + camera perimeter
+    const endSegs = 22;
+    const endArcSpan = Math.PI * 0.72; // 130° wrapping behind both turns cleanly!
+    const buildCurvedStand = (cx: number, cz: number, midAng: number) => {
+      const positions: number[] = [];
+      const uvs: number[] = [];
+      const indices: number[] = [];
+      for (let r = 0; r < endRows; r++) {
+        const r0 = endInnerR + r * rowDepth;
+        const r1 = r0 + rowDepth;
+        const yBot = startY + r * rowRise;
+        const yTop = startY + (r + 1) * rowRise;
+        const baseIdx = positions.length / 3;
+        for (let s = 0; s <= endSegs; s++) {
+          const u = s / endSegs;
+          const ang = midAng - endArcSpan * 0.5 + u * endArcSpan;
+          const ca = Math.cos(ang);
+          const sa = Math.sin(ang);
+          positions.push(cx + ca * r0, yBot, cz + sa * r0);
+          uvs.push(u * 6, r * 0.3);
+          positions.push(cx + ca * r0, yTop, cz + sa * r0);
+          uvs.push(u * 6, r * 0.3 + 0.15);
+          positions.push(cx + ca * r1, yTop, cz + sa * r1);
+          uvs.push(u * 6, r * 0.3 + 0.3);
+          if (s < endSegs && r % 1 === 0) {
+            const seatR = r0 + rowDepth * 0.55;
+            this.curveSeats.push({
+              x: cx + ca * seatR,
+              y: yTop,
+              z: cz + sa * seatR,
+              rotY: Math.atan2(-(cx + ca * seatR - cx), -(cz + sa * seatR - cz)),
+            });
+          }
+        }
+        for (let s = 0; s < endSegs; s++) {
+          const i0 = baseIdx + s * 3;
+          const i1 = i0 + 3;
+          // Riser face
+          indices.push(i0, i0 + 1, i1, i1, i0 + 1, i1 + 1);
+          // Tread face
+          indices.push(i0 + 1, i0 + 2, i1 + 1, i1 + 1, i0 + 2, i1 + 2);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      const standCurveMat = new THREE.MeshStandardMaterial({
+        color: 0x3b4450,
+        roughness: 0.88,
+        metalness: 0.04,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(geo, standCurveMat);
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
+      // Curved perimeter back parapet wall strictly behind top row (outerR + 0.8m)
+      const outerR = endInnerR + endRows * rowDepth + 0.8;
+      const topH = startY + endRows * rowRise + 1.8;
+      const wallGeo = new THREE.CylinderGeometry(outerR, outerR, topH, endSegs, 1, true, Math.PI / 2 - midAng - endArcSpan * 0.5, endArcSpan);
+      const wall = new THREE.Mesh(wallGeo, new THREE.MeshStandardMaterial({ color: 0x162230, roughness: 0.72, side: THREE.DoubleSide }));
+      wall.position.set(cx, topH * 0.5, cz);
+      this.group.add(wall);
+    };
+    buildCurvedStand(CURVE1_CX, CURVE_CZ, 0.0); // East curve stand
+    buildCurvedStand(CURVE2_CX, CURVE_CZ, Math.PI); // West curve stand
+    void bermMat;
 
     // ================= VENUE 1: HAYWARD CLASSIC (Timber Roof + Helical Tower) =================
     const hayward = new THREE.Group();
@@ -594,17 +651,45 @@ export class Stadium {
       const beamOrigin = new THREE.Vector3(lx, 38.5, lz);
       const beamVec = target.clone().sub(beamOrigin);
       const beamLen = beamVec.length();
-      const beamGeo = new THREE.CylinderGeometry(2.6, 22, beamLen, 18, 1, true);
-      const beamMat = new THREE.MeshBasicMaterial({
-        map: beamTex,
-        color: 0xdceaff,
+      const beamGeo = new THREE.CylinderGeometry(2.4, 24, beamLen, 24, 1, true);
+      // V3 Soft Fresnel edge-faded volumetric shaft shader (ZERO hard vertical cylinder edges!)
+      const beamMat = new THREE.ShaderMaterial({
         transparent: true,
-        opacity: 0.065,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
         depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
         toneMapped: false,
+        uniforms: {
+          uColor: { value: new THREE.Color(0xdceaff) },
+          uOpacity: { value: 0.048 },
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          varying vec3 vNormalV;
+          varying vec3 vViewPos;
+          void main() {
+            vUv = uv;
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            vViewPos = -mv.xyz;
+            vNormalV = normalize(normalMatrix * normal);
+            gl_Position = projectionMatrix * mv;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uColor;
+          uniform float uOpacity;
+          varying vec2 vUv;
+          varying vec3 vNormalV;
+          varying vec3 vViewPos;
+          void main() {
+            float fresnel = pow(max(0.0, abs(dot(normalize(vNormalV), normalize(vViewPos)))), 3.4);
+            float vFade = smoothstep(0.0, 0.58, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
+            float alpha = fresnel * vFade * uOpacity;
+            gl_FragColor = vec4(uColor, alpha);
+          }
+        `,
       });
+      void beamTex;
       const beam = new THREE.Mesh(beamGeo, beamMat);
       beam.position.copy(beamOrigin).addScaledVector(beamVec, 0.5);
       beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), beamVec.clone().normalize());
@@ -780,17 +865,41 @@ export class Stadium {
       });
     };
 
+    // V3 Draw-Call Optimizer: batch repeated modular GLB bays/towers into single InstancedMeshes!
+    const addInstancedGlb = (targetParent: THREE.Object3D, tpl: THREE.Group, matrices: THREE.Matrix4[], cast = false) => {
+      if (matrices.length === 0) return;
+      tpl.updateMatrixWorld(true);
+      tpl.traverse((o) => {
+        if (!(o as THREE.Mesh).isMesh) return;
+        const m = o as THREE.Mesh;
+        const mat = Array.isArray(m.material) ? m.material[0] : m.material;
+        const inst = new THREE.InstancedMesh(m.geometry, mat, matrices.length);
+        const combined = new THREE.Matrix4();
+        for (let i = 0; i < matrices.length; i++) {
+          combined.multiplyMatrices(matrices[i], m.matrixWorld);
+          inst.setMatrixAt(i, combined);
+        }
+        inst.instanceMatrix.needsUpdate = true;
+        inst.castShadow = cast;
+        inst.receiveShadow = true;
+        inst.frustumCulled = false;
+        targetParent.add(inst);
+      });
+    };
+
+    const dummyM = new THREE.Object3D();
     if (tower) {
       this.hasTowerGlb = true;
       for (const f of this.poleFallbacks) f.visible = false;
       for (const b of this.floodBanks) b.visible = false;
+      const mats: THREE.Matrix4[] = [];
       for (const [lx, lz] of lightCorners) {
-        const t = tower.clone(true);
-        t.position.set(lx, 0, lz);
-        t.lookAt(55, 0, -25);
-        addShadows(t, false);
-        this.group.add(t);
+        dummyM.position.set(lx, 0, lz);
+        dummyM.lookAt(55, 0, -25);
+        dummyM.updateMatrix();
+        mats.push(dummyM.matrix.clone());
       }
+      addInstancedGlb(this.group, tower, mats, false);
     }
     if (sbTruss) {
       for (const f of this.sbFallback) f.visible = false;
@@ -806,18 +915,23 @@ export class Stadium {
       this.group.add(pfBooth);
     }
 
+    const buildBayMats = (zPos: number) => {
+      const mats: THREE.Matrix4[] = [];
+      for (let x = standStartX + 5; x < standStartX + standLen; x += 10) {
+        dummyM.position.set(x, 0, zPos);
+        dummyM.rotation.set(0, Math.PI, 0);
+        dummyM.updateMatrix();
+        mats.push(dummyM.matrix.clone());
+      }
+      return mats;
+    };
+
     const hayGrp = this.venueGroups.get('hayward');
     if (hayGrp && hayBay) {
       for (const ch of [...hayGrp.children]) {
         if (!this.hayTowerFallback.includes(ch)) ch.visible = false;
       }
-      for (let x = standStartX + 5; x < standStartX + standLen; x += 10) {
-        const b = hayBay.clone(true);
-        b.position.set(x, 0, 25.0);
-        b.rotation.y = Math.PI;
-        addShadows(b, false);
-        hayGrp.add(b);
-      }
+      addInstancedGlb(hayGrp, hayBay, buildBayMats(25.0), false);
     }
     if (hayGrp && hayTower) {
       for (const f of this.hayTowerFallback) f.visible = false;
@@ -828,13 +942,7 @@ export class Stadium {
 
     const frGrp = this.venueGroups.get('franklin');
     if (frGrp && frBay) {
-      for (let x = standStartX + 5; x < standStartX + standLen; x += 10) {
-        const b = frBay.clone(true);
-        b.position.set(x, 0, 38.2);
-        b.rotation.y = Math.PI;
-        addShadows(b, false);
-        frGrp.add(b);
-      }
+      addInstancedGlb(frGrp, frBay, buildBayMats(38.2), false);
     }
     if (frGrp && frTower) {
       for (const f of this.frTowerFallback) f.visible = false;
@@ -846,13 +954,7 @@ export class Stadium {
     const sanGrp = this.venueGroups.get('sanford');
     if (sanGrp && sanBay) {
       for (const ch of [...sanGrp.children]) ch.visible = false;
-      for (let x = standStartX + 5; x < standStartX + standLen; x += 10) {
-        const b = sanBay.clone(true);
-        b.position.set(x, 0, 26.5);
-        b.rotation.y = Math.PI;
-        addShadows(b, false);
-        sanGrp.add(b);
-      }
+      addInstancedGlb(sanGrp, sanBay, buildBayMats(26.5), false);
     }
 
     const ausGrp = this.venueGroups.get('austin');
@@ -860,13 +962,7 @@ export class Stadium {
       for (const ch of [...ausGrp.children]) {
         if (!this.ausTowerFallback.includes(ch)) ch.visible = false;
       }
-      for (let x = standStartX + 5; x < standStartX + standLen; x += 10) {
-        const b = ausBay.clone(true);
-        b.position.set(x, 0, 26.0);
-        b.rotation.y = Math.PI;
-        addShadows(b, false);
-        ausGrp.add(b);
-      }
+      addInstancedGlb(ausGrp, ausBay, buildBayMats(26.0), false);
     }
 
     // Finish-area recovery water station & towel table (Phase 18)

@@ -685,7 +685,7 @@ def build_single_shoe(spec, tex_paths, side_sign=1.0, prefix="L"):
         pin.data.materials.append(mat_pin)
         created.append(pin)
 
-    # Join all parts into one clean multi-material mesh object per foot
+    # Join all parts into one clean 2-material mesh object per foot (vertex-colored!)
     base = created[0]
     bpy.ops.object.select_all(action="DESELECT")
     for o in created:
@@ -696,6 +696,64 @@ def build_single_shoe(spec, tex_paths, side_sign=1.0, prefix="L"):
     base.data.name = base.name
     for p in base.data.polygons:
         p.use_smooth = True
+
+    # V3 Draw-Call Consolidation: bake each material's Base Color into COLOR_0 and collapse 7+ mats -> 2 mats!
+    mesh = base.data
+    orig_mats = list(mesh.materials)
+    col_attr = mesh.color_attributes.new(name="Col", type="BYTE_COLOR", domain="CORNER")
+    is_plate_slot = []
+    slot_colors = []
+    for m in orig_mats:
+        mname = (m.name if m else "").lower()
+        is_plate_slot.append(any(k in mname for k in ("carbonplate", "spikepins", "airpod", "energyrod", "accent")))
+        rgb = (0.8, 0.8, 0.8)
+        if m and m.node_tree:
+            bsdf = next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if bsdf:
+                bc = bsdf.inputs["Base Color"].default_value
+                rgb = (bc[0], bc[1], bc[2])
+        slot_colors.append((rgb[0], rgb[1], rgb[2], 1.0))
+
+    mat_upper_2 = bpy.data.materials.new(f"{prefix}_SpikeUpperMat")
+    mat_upper_2.use_nodes = True
+    nt_u = mat_upper_2.node_tree
+    bsdf_u = next(n for n in nt_u.nodes if n.type == "BSDF_PRINCIPLED")
+    vc_u = nt_u.nodes.new("ShaderNodeVertexColor"); vc_u.layer_name = "Col"
+    nt_u.links.new(vc_u.outputs["Color"], bsdf_u.inputs["Base Color"])
+    bsdf_u.inputs["Roughness"].default_value = 0.65
+    tn_u = nt_u.nodes.new("ShaderNodeTexImage"); tn_u.image = load_image_once(tex_paths["knit_normal"], non_color=True)
+    nm_u = nt_u.nodes.new("ShaderNodeNormalMap"); nm_u.inputs["Strength"].default_value = 0.55
+    nt_u.links.new(tn_u.outputs["Color"], nm_u.inputs["Color"])
+    nt_u.links.new(nm_u.outputs["Normal"], bsdf_u.inputs["Normal"])
+
+    mat_plate_2 = bpy.data.materials.new(f"{prefix}_SpikePlateMat")
+    mat_plate_2.use_nodes = True
+    nt_p = mat_plate_2.node_tree
+    bsdf_p = next(n for n in nt_p.nodes if n.type == "BSDF_PRINCIPLED")
+    vc_p = nt_p.nodes.new("ShaderNodeVertexColor"); vc_p.layer_name = "Col"
+    nt_p.links.new(vc_p.outputs["Color"], bsdf_p.inputs["Base Color"])
+    bsdf_p.inputs["Roughness"].default_value = 0.28
+    bsdf_p.inputs["Metallic"].default_value = 0.20
+    if "Coat Weight" in bsdf_p.inputs:
+        bsdf_p.inputs["Coat Weight"].default_value = 0.35
+    tn_p = nt_p.nodes.new("ShaderNodeTexImage"); tn_p.image = load_image_once(tex_paths["carbon_normal"], non_color=True)
+    nm_p = nt_p.nodes.new("ShaderNodeNormalMap"); nm_p.inputs["Strength"].default_value = 0.40
+    nt_p.links.new(tn_p.outputs["Color"], nm_p.inputs["Color"])
+    nt_p.links.new(nm_p.outputs["Normal"], bsdf_p.inputs["Normal"])
+
+    # Remember target material slots BEFORE clearing (mesh.materials.clear() resets poly.material_index -> 0!)
+    target_indices = [1 if (p.material_index < len(is_plate_slot) and is_plate_slot[p.material_index]) else 0 for p in mesh.polygons]
+    for poly in mesh.polygons:
+        mi = poly.material_index
+        rgba = slot_colors[mi] if mi < len(slot_colors) else (0.8, 0.8, 0.8, 1.0)
+        for li in poly.loop_indices:
+            col_attr.data[li].color = rgba
+
+    mesh.materials.clear()
+    mesh.materials.append(mat_upper_2)
+    mesh.materials.append(mat_plate_2)
+    for poly, ti in zip(mesh.polygons, target_indices):
+        poly.material_index = ti
     return base
 
 

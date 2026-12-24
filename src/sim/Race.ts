@@ -30,6 +30,7 @@ import {
   TacticalProfile,
   triggerDistanceBlockStart,
   updateDistanceDrafting,
+  updateDistancePackTactics,
 } from './DistancePhysics';
 import {
   createPostRaceState,
@@ -38,7 +39,7 @@ import {
   selectPostRaceReaction,
   stepPostRace,
 } from './PostRaceBehaviour';
-import { PostureName, RecordedRunnerSample, Recorder } from './Recorder';
+import { createEmptyRunnerSample, PostureName, RecordedRunnerSample, Recorder } from './Recorder';
 import {
   clamp,
   createSprintState,
@@ -159,9 +160,7 @@ export class Race {
     this.playerPB = playerPB;
     this.wind = this.isDistance ? 0 : Math.round(this.rng.range(-1.5, 2.6) * 10) / 10;
 
-    this.sampleScratch = Array.from({ length: NUM_LANES }, () => ({
-      x: 0, phase: 0, s: 0, leanAmount: 0, posture: 'stand' as PostureName, fatigue: 0,
-    }));
+    this.sampleScratch = Array.from({ length: NUM_LANES }, () => createEmptyRunnerSample());
 
     const diffCfg = DIFFICULTY_TABLE[settings.difficulty as Difficulty];
     const playerSchool = SCHOOLS.find((s) => s.id === settings.schoolId) ?? SCHOOLS[0];
@@ -260,6 +259,7 @@ export class Race {
           cheek: this.rng.range(0, 0.88),
           brow: this.rng.range(0, 0.85),
           lips: this.rng.range(0, 0.85),
+          faceLong: this.rng.range(0, 0.85),
           tallLean: this.isDistance ? this.rng.range(0.35, 0.95) : this.rng.range(0, 0.45),
         },
         stats,
@@ -423,6 +423,10 @@ export class Race {
 
     if (this.isDistance) {
       updateDistanceDrafting(this.runners.map((r) => ({ state: r.distState })));
+      updateDistancePackTactics(
+        this.runners.map((r) => ({ state: r.distState, ai: r.distAi, isPlayer: r.isPlayer })),
+        dt
+      );
       let leaderIdx = -1;
       let leaderX = -1;
 
@@ -540,18 +544,32 @@ export class Race {
       const dst = this.sampleScratch[i];
       if (this.isDistance) {
         dst.x = r.distState.x;
+        dst.worldX = r.worldX;
+        dst.worldZ = r.worldZ;
+        dst.heading = r.heading;
+        dst.curveBank = r.curveBank;
+        dst.laneFloat = r.distState.laneFloat;
         dst.phase = r.distState.phase;
         dst.s = clamp(r.distState.v / 8.5, 0, 1);
+        dst.speedMs = r.distState.v;
         dst.leanAmount = 0;
         dst.posture = r.posture;
         dst.fatigue = r.distState.fatigue;
+        dst.reaction = r.postRace.stage === 'react' || r.postRace.stage === 'recover' ? r.postRace.reaction : 'none';
       } else {
         dst.x = r.state.x;
+        dst.worldX = r.worldX;
+        dst.worldZ = r.worldZ;
+        dst.heading = r.heading;
+        dst.curveBank = r.curveBank;
+        dst.laneFloat = r.lane;
         dst.phase = r.state.phase;
         dst.s = clamp(r.state.v / 11, 0, 1);
+        dst.speedMs = r.state.v;
         dst.leanAmount = r.leanAmount;
         dst.posture = r.posture;
         dst.fatigue = r.state.fatigue;
+        dst.reaction = r.postRace.stage === 'react' || r.postRace.stage === 'recover' ? r.postRace.reaction : 'none';
       }
     }
     this.recorder.maybeRecord(this.simTime, this.sampleScratch);

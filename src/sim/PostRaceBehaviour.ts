@@ -2,6 +2,10 @@
  * Phase 18 — Independent Per-Athlete Post-Race Behaviour & Recovery State Machine.
  * Pure TypeScript (zero Three.js imports), deterministic per meet/race/athlete seed.
  * Never mutates official finish times or placements!
+ *
+ * V3 Guarantee:
+ *  - Athletes ONLY translate horizontally during `run_out`, `walk_to_apron`, and `walk_off`.
+ *  - During `react` and `recover` (kneel, sit, lie, hands on knees/hips), root velocity is 0.0 m/s!
  */
 
 export type PostRaceReaction =
@@ -18,9 +22,40 @@ export type PostRaceReaction =
   | 'congratulate_partner'
   | 'distressed_crouch';
 
+export const REACTION_CODES: Record<PostRaceReaction, number> = {
+  none: 0,
+  victory_fist: 1,
+  arms_raised: 2,
+  hands_on_hips: 3,
+  hands_on_knees: 4,
+  hands_on_head: 5,
+  kneel_one: 6,
+  sit_track: 7,
+  lie_back: 8,
+  disappointed_shake: 9,
+  congratulate_partner: 10,
+  distressed_crouch: 11,
+};
+
+export const CODE_TO_REACTION: readonly PostRaceReaction[] = [
+  'none',
+  'victory_fist',
+  'arms_raised',
+  'hands_on_hips',
+  'hands_on_knees',
+  'hands_on_head',
+  'kneel_one',
+  'sit_track',
+  'lie_back',
+  'disappointed_shake',
+  'congratulate_partner',
+  'distressed_crouch',
+];
+
 export type PostRaceStage =
   | 'racing'
   | 'run_out'
+  | 'walk_to_apron'
   | 'react'
   | 'recover'
   | 'walk_off';
@@ -37,6 +72,8 @@ export interface PostRaceState {
   stageTime: number;
   destX: number;
   destZ: number;
+  walkOffX: number;
+  walkOffZ: number;
   partnerIndex: number | null;
   reason: string;
 }
@@ -48,6 +85,8 @@ export function createPostRaceState(): PostRaceState {
     stageTime: 0,
     destX: 112,
     destZ: 4,
+    walkOffX: 124,
+    walkOffZ: -4.5,
     partnerIndex: null,
     reason: '',
   };
@@ -157,13 +196,19 @@ export function selectPostRaceReaction(ctx: ReactionSelectContext): {
 export function stepPostRace(
   pr: PostRaceState,
   speedMs: number,
-  dt: number
+  dt: number,
+  arrivedAtApron = false
 ): void {
   if (pr.stage === 'racing') return;
   pr.stageTime += dt;
 
   if (pr.stage === 'run_out') {
     if (speedMs <= 1.2 || pr.stageTime >= 2.2) {
+      pr.stage = 'walk_to_apron';
+      pr.stageTime = 0;
+    }
+  } else if (pr.stage === 'walk_to_apron') {
+    if (arrivedAtApron || pr.stageTime >= 3.2) {
       pr.stage = 'react';
       pr.stageTime = 0;
     }
@@ -178,4 +223,8 @@ export function stepPostRace(
       pr.stageTime = 0;
     }
   }
+}
+
+export function isPostRaceTranslating(stage: PostRaceStage): boolean {
+  return stage === 'run_out' || stage === 'walk_to_apron' || stage === 'walk_off';
 }

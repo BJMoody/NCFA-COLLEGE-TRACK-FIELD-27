@@ -153,11 +153,12 @@ export class CameraDirector {
       const fz = -Math.sin(h);
       const rx = -fz;
       const rz = fx;
-      const push = inp.phase === 'SET' ? THREE.MathUtils.clamp(t / 1.4, 0, 1) * 1.4 : 0;
-      const distFwd = inp.isDistance ? 5.6 - push * 0.4 : 5.2 - push;
-      this.tgtPos.set(px + fx * distFwd + rx * 1.65, inp.isDistance ? 1.25 : 0.78, pz + fz * distFwd + rz * 1.65);
-      this.tgtLook.set(px - fx * 0.25, inp.isDistance ? 1.02 : 0.56, pz - fz * 0.25);
-      this.tgtFov = 34;
+      const push = inp.phase === 'SET' ? THREE.MathUtils.clamp(t / 1.4, 0, 1) * 1.15 : 0;
+      // Low trackside championship lens framing lane wedge blocks, hands behind white line, and packed bowl!
+      const distFwd = inp.isDistance ? 5.2 - push * 0.4 : 4.2 - push * 0.85;
+      this.tgtPos.set(px + fx * distFwd + rx * 1.52, inp.isDistance ? 1.18 : 0.64, pz + fz * distFwd + rz * 1.52);
+      this.tgtLook.set(px - fx * 0.35, inp.isDistance ? 1.00 : 0.48, pz - fz * 0.35);
+      this.tgtFov = 33;
       return;
     }
 
@@ -187,9 +188,10 @@ export class CameraDirector {
       const fz = -Math.sin(h);
       const rx = -fz;
       const rz = fx;
-      this.tgtPos.set(px - fx * 4.8 + rx * 0.85, 2.05, pz - fz * 4.8 + rz * 0.85);
-      this.tgtLook.set(px + fx * 5.5, 1.12, pz + fz * 5.5);
-      this.tgtFov = 46;
+      // Dynamic muscular rear-3/4 chase (REF-012 vibe: crisp shadows & clear flight phases!)
+      this.tgtPos.set(px - fx * 3.85 + rx * 0.78, 1.62, pz - fz * 3.85 + rz * 0.78);
+      this.tgtLook.set(px + fx * 5.2, 1.06, pz + fz * 5.2);
+      this.tgtFov = 44;
       return;
     }
 
@@ -255,10 +257,11 @@ export class CameraDirector {
     const shakeX = (Math.sin(t * 7.3) + Math.sin(t * 11.7)) * 0.008;
     const shakeY = (Math.sin(t * 6.1) + Math.sin(t * 13.3)) * 0.006;
 
-    if (inp.simTime < 1.8) {
-      this.tgtPos.set(8 + shakeX, 1.48 + shakeY, -5.6);
-      this.tgtLook.set(Math.max(3.5, pack + 1.5), 1.02, 4.9);
-      this.tgtFov = 32;
+    if (inp.simTime < 1.45) {
+      // Explosive low block-clearance tracking hold (REF-010 angle!)
+      this.tgtPos.set(Math.max(2.6, pack + 2.8) + shakeX, 0.76 + shakeY, -3.6);
+      this.tgtLook.set(Math.max(0.8, pack + 0.6), 0.78, 4.9);
+      this.tgtFov = 31;
     } else if (lead < 55) {
       this.tgtPos.set(lead - 1.5 + shakeX, 1.52 + shakeY, -5.4);
       this.tgtLook.set(lead + 2.2, 1.04, 4.9);

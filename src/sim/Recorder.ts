@@ -1,7 +1,9 @@
 /**
- * Fixed 60 Hz ring-buffer recorder for 8 runners.
- * Stores [x, phase, speedNorm, leanAmount, postureCode, fatigue] per runner.
+ * Fixed 60 Hz ring-buffer recorder for 8 runners (V3 Curve & Pack Aware).
+ * Stores 13 fields per runner so 400m/800m/1500m/5000m replays match live world paths exactly!
  */
+import { CODE_TO_REACTION, PostRaceReaction, REACTION_CODES } from './PostRaceBehaviour';
+
 export const POSTURE_CODES = {
   stand: 0,
   marks: 1,
@@ -25,21 +27,62 @@ const CODE_TO_POSTURE: PostureName[] = [
 ];
 
 export interface RecordedRunnerSample {
+  /** Course distance along track (meters) */
   x: number;
+  /** Authoritative world X coordinate (meters) */
+  worldX: number;
+  /** Authoritative world Z coordinate (meters) */
+  worldZ: number;
+  /** Wrap-safe facing heading (radians) */
+  heading: number;
+  /** Curve inward lean bank (radians) */
+  curveBank: number;
+  /** Continuous lane coordinate (1..8) */
+  laneFloat: number;
+  /** Stride cycle phase [0, 1) */
   phase: number;
+  /** Normalized speed [0..1] */
   s: number;
+  /** Physical speed (m/s) */
+  speedMs: number;
   leanAmount: number;
   posture: PostureName;
   fatigue: number;
+  reaction: PostRaceReaction;
 }
 
-const FIELDS = 6;
+export function createEmptyRunnerSample(): RecordedRunnerSample {
+  return {
+    x: 0,
+    worldX: 0,
+    worldZ: 0,
+    heading: 0,
+    curveBank: 0,
+    laneFloat: 1,
+    phase: 0,
+    s: 0,
+    speedMs: 0,
+    leanAmount: 0,
+    posture: 'run',
+    fatigue: 0,
+    reaction: 'none',
+  };
+}
+
+const FIELDS = 13;
 const RUNNERS = 8;
 const STRIDE = RUNNERS * FIELDS;
 
+function lerpAngle(a: number, b: number, t: number): number {
+  let d = b - a;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return a + d * t;
+}
+
 export class Recorder {
   readonly rateHz = 60;
-  readonly capacitySec = 25;
+  readonly capacitySec = 30;
   readonly maxFrames: number;
   private readonly buffer: Float32Array;
   private readonly times: Float32Array;
@@ -78,11 +121,18 @@ export class Recorder {
       const o = base + r * FIELDS;
       if (!s) continue;
       this.buffer[o + 0] = s.x;
-      this.buffer[o + 1] = s.phase;
-      this.buffer[o + 2] = s.s;
-      this.buffer[o + 3] = s.leanAmount;
-      this.buffer[o + 4] = POSTURE_CODES[s.posture];
-      this.buffer[o + 5] = s.fatigue;
+      this.buffer[o + 1] = s.worldX;
+      this.buffer[o + 2] = s.worldZ;
+      this.buffer[o + 3] = s.heading;
+      this.buffer[o + 4] = s.curveBank;
+      this.buffer[o + 5] = s.laneFloat;
+      this.buffer[o + 6] = s.phase;
+      this.buffer[o + 7] = s.s;
+      this.buffer[o + 8] = s.speedMs;
+      this.buffer[o + 9] = s.leanAmount;
+      this.buffer[o + 10] = POSTURE_CODES[s.posture];
+      this.buffer[o + 11] = s.fatigue;
+      this.buffer[o + 12] = REACTION_CODES[s.reaction];
     }
     this.writeIdx = (slot + 1) % this.maxFrames;
     if (this.count < this.maxFrames) this.count++;
@@ -98,7 +148,6 @@ export class Recorder {
 
     const targetT = Math.max(oldestT, Math.min(newestT, simTime));
 
-    // Binary search for bounding frame indices in [0, count-1]
     let lo = 0;
     let hi = this.count - 1;
     while (lo + 1 < hi) {
@@ -121,19 +170,27 @@ export class Recorder {
       const o0 = b0 + r * FIELDS;
       const o1 = b1 + r * FIELDS;
       const dst = out[r];
-      dst.x = this.buffer[o0] + (this.buffer[o1] - this.buffer[o0]) * alpha;
+      dst.x = this.buffer[o0 + 0] + (this.buffer[o1 + 0] - this.buffer[o0 + 0]) * alpha;
+      dst.worldX = this.buffer[o0 + 1] + (this.buffer[o1 + 1] - this.buffer[o0 + 1]) * alpha;
+      dst.worldZ = this.buffer[o0 + 2] + (this.buffer[o1 + 2] - this.buffer[o0 + 2]) * alpha;
+      dst.heading = lerpAngle(this.buffer[o0 + 3], this.buffer[o1 + 3], alpha);
+      dst.curveBank = this.buffer[o0 + 4] + (this.buffer[o1 + 4] - this.buffer[o0 + 4]) * alpha;
+      dst.laneFloat = this.buffer[o0 + 5] + (this.buffer[o1 + 5] - this.buffer[o0 + 5]) * alpha;
 
       // Wrap-safe phase interpolation
-      let dp = this.buffer[o1 + 1] - this.buffer[o0 + 1];
+      let dp = this.buffer[o1 + 6] - this.buffer[o0 + 6];
       if (dp < -0.5) dp += 1;
       if (dp > 0.5) dp -= 1;
-      dst.phase = (this.buffer[o0 + 1] + dp * alpha + 1) % 1;
+      dst.phase = (this.buffer[o0 + 6] + dp * alpha + 1) % 1;
 
-      dst.s = this.buffer[o0 + 2] + (this.buffer[o1 + 2] - this.buffer[o0 + 2]) * alpha;
-      dst.leanAmount = this.buffer[o0 + 3] + (this.buffer[o1 + 3] - this.buffer[o0 + 3]) * alpha;
-      const code = Math.round(this.buffer[o0 + 4]);
-      dst.posture = CODE_TO_POSTURE[code] ?? 'run';
-      dst.fatigue = this.buffer[o0 + 5] + (this.buffer[o1 + 5] - this.buffer[o0 + 5]) * alpha;
+      dst.s = this.buffer[o0 + 7] + (this.buffer[o1 + 7] - this.buffer[o0 + 7]) * alpha;
+      dst.speedMs = this.buffer[o0 + 8] + (this.buffer[o1 + 8] - this.buffer[o0 + 8]) * alpha;
+      dst.leanAmount = this.buffer[o0 + 9] + (this.buffer[o1 + 9] - this.buffer[o0 + 9]) * alpha;
+      const pCode = Math.round(this.buffer[o0 + 10]);
+      dst.posture = CODE_TO_POSTURE[pCode] ?? 'run';
+      dst.fatigue = this.buffer[o0 + 11] + (this.buffer[o1 + 11] - this.buffer[o0 + 11]) * alpha;
+      const rCode = Math.round(this.buffer[o0 + 12]);
+      dst.reaction = CODE_TO_REACTION[rCode] ?? 'none';
     }
 
     return true;

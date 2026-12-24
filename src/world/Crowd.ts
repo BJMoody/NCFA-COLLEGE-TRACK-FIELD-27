@@ -38,21 +38,30 @@ export class Crowd {
     backSeats: SeatTransform[],
     maxCount: number,
     primaryHex: string,
-    secondaryHex: string
+    secondaryHex: string,
+    curveSeats: SeatTransform[] = []
   ) {
     this.group.name = 'ncfa-crowd';
     this.forceLod1 = maxCount <= 1200;
 
     const rng = new Rng(9001);
     const chosen: SeatTransform[] = [];
-    const mainCap = Math.min(Math.floor(maxCount * 0.76), mainSeats.length);
+    const mainCap = Math.min(Math.floor(maxCount * 0.62), mainSeats.length);
     const shuffledMain = rng.shuffle(mainSeats);
     for (let i = 0; i < shuffledMain.length && chosen.length < mainCap; i++) {
-      if (rng.next() < 0.85) chosen.push(shuffledMain[i]);
+      if (rng.next() < 0.86) chosen.push(shuffledMain[i]);
     }
+    const backCap = Math.min(Math.floor(maxCount * 0.20), backSeats.length);
     const shuffledBack = rng.shuffle(backSeats);
-    for (let i = 0; i < shuffledBack.length && chosen.length < maxCount; i++) {
-      if (rng.next() < 0.55) chosen.push(shuffledBack[i]);
+    for (let i = 0; i < shuffledBack.length && chosen.length < mainCap + backCap; i++) {
+      if (rng.next() < 0.65) chosen.push(shuffledBack[i]);
+    }
+    // Fill East & West continuous 360° curved stands cleanly inside maxCount!
+    if (curveSeats.length > 0) {
+      const shuffledCurve = rng.shuffle(curveSeats);
+      for (let i = 0; i < shuffledCurve.length && chosen.length < maxCount; i++) {
+        if (rng.next() < 0.72) chosen.push(shuffledCurve[i]);
+      }
     }
 
     const primary = new THREE.Color(primaryHex);

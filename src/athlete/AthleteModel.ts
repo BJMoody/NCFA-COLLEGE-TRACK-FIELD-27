@@ -71,6 +71,7 @@ export interface DiversityMorphs {
   cheek: number;
   brow: number;
   lips: number;
+  faceLong?: number;
   tallLean: number;
 }
 
@@ -239,7 +240,7 @@ export class AthleteModel {
       new THREE.MeshBasicMaterial({
         map: getContactShadowTexture(),
         transparent: true,
-        opacity: 0.40,
+        opacity: 0.18,
         depthWrite: false,
       })
     );
@@ -502,6 +503,12 @@ export class AthleteModel {
     return this.tmpVec.y;
   }
 
+  getBoneWorldPosition(key: BoneKey, out: THREE.Vector3): THREE.Vector3 {
+    const b = this.bases.get(key)?.bone;
+    if (!b) return out.set(0, 0, 0);
+    return b.getWorldPosition(out);
+  }
+
   private measureArmAdduct(armBone: THREE.Object3D, forearmBone: THREE.Object3D, charFrameInv: THREE.Quaternion): number {
     const a = new THREE.Vector3();
     const b = new THREE.Vector3();
@@ -681,18 +688,18 @@ export class AthleteModel {
         if (name.includes('haircards')) {
           const hc = new THREE.MeshPhysicalMaterial({
             name: m.name,
-            color: new THREE.Color(hairTint).multiplyScalar(1.45),
+            color: new THREE.Color(hairTint).multiplyScalar(0.85),
             map: orig.map ?? null,
             normalMap: orig.normalMap ?? null,
             normalScale: new THREE.Vector2(0.36, 0.36),
-            roughness: 0.44,
-            metalness: 0.04,
+            roughness: 0.66,
+            metalness: 0.02,
             alphaTest: 0.28,
             transparent: false,
             side: THREE.DoubleSide,
-            sheen: 0.30,
-            sheenColor: new THREE.Color(hairTint).lerp(new THREE.Color(0xc8a484), 0.32),
-            sheenRoughness: 0.40,
+            sheen: 0.08,
+            sheenColor: new THREE.Color(hairTint).lerp(new THREE.Color(0x5c4636), 0.28),
+            sheenRoughness: 0.45,
           });
           // Dual-lobe Kajiya-Kay anisotropic hair highlight + dynamic tip-weighted stride bounce/wind!
           hc.onBeforeCompile = (shader) => {
@@ -719,7 +726,7 @@ export class AthleteModel {
                 `#include <lights_fragment_end>
                 float lobe1 = pow(sin(clamp(vHairTip, 0.0, 1.0) * 3.14159), 3.0);
                 float lobe2 = pow(sin(clamp(vHairTip - 0.14, 0.0, 1.0) * 3.14159), 6.0);
-                reflectedLight.directSpecular += vec3(0.065, 0.050, 0.036) * (lobe1 * 0.65 + lobe2 * 0.45);`
+                reflectedLight.directSpecular += vec3(0.025, 0.020, 0.015) * (lobe1 * 0.65 + lobe2 * 0.45);`
               );
           };
           this.ownedMaterials.push(hc);
@@ -728,15 +735,15 @@ export class AthleteModel {
         if (name.includes('hairvolume') || name.includes('hairscalp') || name.includes('hair')) {
           const hm = new THREE.MeshPhysicalMaterial({
             name: m.name,
-            color: new THREE.Color(hairTint).multiplyScalar(1.45),
+            color: new THREE.Color(hairTint).multiplyScalar(0.95),
             normalMap: orig.normalMap ?? null,
             normalScale: new THREE.Vector2(0.24, 0.24),
             roughnessMap: orig.roughnessMap ?? null,
-            roughness: orig.roughnessMap ? 1.0 : 0.54,
-            metalness: 0.03,
-            sheen: 0.30,
-            sheenColor: new THREE.Color(hairTint).lerp(new THREE.Color(0xc8a484), 0.30),
-            sheenRoughness: 0.42,
+            roughness: orig.roughnessMap ? 1.0 : 0.68,
+            metalness: 0.02,
+            sheen: 0.08,
+            sheenColor: new THREE.Color(hairTint).lerp(new THREE.Color(0x5c4636), 0.28),
+            sheenRoughness: 0.45,
             transparent: false,
             depthWrite: true,
           });
@@ -844,6 +851,7 @@ export class AthleteModel {
     this.setMorph('FaceCheekHigh', d.cheek);
     this.setMorph('FaceBrowStrong', d.brow);
     this.setMorph('FaceLipsFull', d.lips);
+    this.setMorph('FaceLong', d.faceLong ?? 0);
     this.setMorph('BodyTallLean', d.tallLean);
   }
 
