@@ -206,8 +206,8 @@ export class Lighting {
       this.hemiLight.intensity = 0.28;
       this.scene.environmentIntensity = 0.65;
 
-      this.gfx.setExposure(1.02);
-      this.gfx.setBloom(0.42, 1.00, 0.48);
+      this.gfx.setExposure(0.98);
+      this.gfx.setBloom(0.18, 1.35, 0.36);
       this.bakeStadiumEnvironment(true);
     }
 

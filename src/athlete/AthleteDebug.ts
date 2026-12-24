@@ -112,12 +112,15 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
   }).catch(() => undefined);
 
   const debugBlockTargets: BlockContactTargets = {
-    frontPedalWorld: new THREE.Vector3(-0.45, 0.095, -0.115),
-    rearPedalWorld: new THREE.Vector3(-0.72, 0.095, 0.115),
-    leftHandWorld: new THREE.Vector3(-0.05, 0.014, -0.21),
-    rightHandWorld: new THREE.Vector3(-0.05, 0.014, 0.21),
-    hipsMarksWorld: new THREE.Vector3(-0.48, 0.44, 0.0),
-    hipsSetWorld: new THREE.Vector3(-0.32, 0.61, 0.0),
+    frontPedalWorld: new THREE.Vector3(-0.45, 0.088, -0.115),
+    rearPedalWorld: new THREE.Vector3(-0.74, 0.094, 0.115),
+    frontPedalNormal: new THREE.Vector3(Math.sin(THREE.MathUtils.degToRad(50)), Math.cos(THREE.MathUtils.degToRad(50)), 0).normalize(),
+    rearPedalNormal: new THREE.Vector3(Math.sin(THREE.MathUtils.degToRad(62)), Math.cos(THREE.MathUtils.degToRad(62)), 0).normalize(),
+    leftHandWorld: new THREE.Vector3(-0.06, 0.0, -0.21),
+    rightHandWorld: new THREE.Vector3(-0.06, 0.0, 0.21),
+    startLineWorld: new THREE.Vector3(0.0, 0.0, 0.0),
+    hipsMarksWorld: new THREE.Vector3(-0.59, 0.46, 0.0),
+    hipsSetWorld: new THREE.Vector3(-0.49, 0.78, 0.0),
     heading: 0,
   };
 
@@ -161,6 +164,11 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
   let hasHeadband = false;
   let hasArmSleeve = false;
   let showSkeleton = false;
+  let wireframe = false;
+  let showBody = true;
+  let showApparel = true;
+  let showHair = true;
+  let showSpikes = true;
 
   const createCurrentModel = () => {
     const m = new AthleteModel(
@@ -184,6 +192,8 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
     );
     m.forceLOD(lod);
     if (showSkeleton) m.setSkeletonDebugVisible(true, scene);
+    m.setLayerVisibility({ body: showBody, apparel: showApparel, hair: showHair, spikes: showSpikes });
+    if (wireframe) m.setWireframe(true);
     return m;
   };
 
@@ -228,12 +238,14 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
         <select id="dbg-top" style="width:100%;background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:3px;">
           <option value="singlet">Singlet</option>
           <option value="crop">Crop Top</option>
+          <option value="speedsuit">SpeedSuit</option>
         </select>
       </label>
       <label>Bottom:
         <select id="dbg-bottom" style="width:100%;background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:3px;">
           <option value="shorts">Shorts</option>
           <option value="halftights">Half-Tights</option>
+          <option value="speedsuit">SpeedSuit</option>
         </select>
       </label>
       <label>Bib:
@@ -267,6 +279,19 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
       <label style="cursor:pointer;"><input id="dbg-sl" type="checkbox" /> Sleeve</label>
       <label style="cursor:pointer;"><input id="dbg-skel" type="checkbox" /> Skeleton</label>
       <label style="cursor:pointer;"><input id="dbg-ik" type="checkbox" /> IK Targets</label>
+      <label style="cursor:pointer;"><input id="dbg-wire" type="checkbox" /> Wireframe</label>
+      <label style="cursor:pointer;"><input id="dbg-lbody" type="checkbox" checked /> Body</label>
+      <label style="cursor:pointer;"><input id="dbg-lapp" type="checkbox" checked /> Apparel</label>
+      <label style="cursor:pointer;"><input id="dbg-lhair" type="checkbox" checked /> Hair</label>
+      <label style="cursor:pointer;"><input id="dbg-lspk" type="checkbox" checked /> Spikes</label>
+    </div>
+
+    <div style="display:flex;gap:4px;margin:4px 0;font-size:10px;align-items:center;">
+      <span style="color:#f2c318;">LIGHT:</span>
+      <button data-light="studio" style="background:#f2c318;color:#080b10;border:none;padding:2px 6px;cursor:pointer;font-size:10px;font-weight:800;">Studio</button>
+      <button data-light="day" style="background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:2px 6px;cursor:pointer;font-size:10px;">Day</button>
+      <button data-light="golden" style="background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:2px 6px;cursor:pointer;font-size:10px;">Golden</button>
+      <button data-light="night" style="background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:2px 6px;cursor:pointer;font-size:10px;">Night</button>
     </div>
 
     <div style="margin:6px 0;">
@@ -276,9 +301,13 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
         <button data-cam="side" style="background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:3px 6px;cursor:pointer;font-size:10px;">Side</button>
         <button data-cam="rear" style="background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:3px 6px;cursor:pointer;font-size:10px;">Rear</button>
         <button data-cam="3q" style="background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:3px 6px;cursor:pointer;font-size:10px;">3/4</button>
-        <button data-cam="hands" style="background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:3px 6px;cursor:pointer;font-size:10px;">Hands</button>
         <button data-cam="face" style="background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:3px 6px;cursor:pointer;font-size:10px;">Face/Hair</button>
+        <button data-cam="shoulders" style="background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:3px 6px;cursor:pointer;font-size:10px;">Shoulders</button>
+        <button data-cam="waist" style="background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:3px 6px;cursor:pointer;font-size:10px;">Waist</button>
+        <button data-cam="hands" style="background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:3px 6px;cursor:pointer;font-size:10px;">Hands</button>
+        <button data-cam="knees" style="background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:3px 6px;cursor:pointer;font-size:10px;">Knees</button>
         <button data-cam="feet" style="background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:3px 6px;cursor:pointer;font-size:10px;">Feet/Spikes</button>
+        <button data-cam="blocks" style="background:#1c2633;color:#fff;border:1px solid #3c4d63;padding:3px 6px;cursor:pointer;font-size:10px;">Blocks</button>
       </div>
     </div>
 
@@ -384,9 +413,21 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
     } else if (preset === 'face') {
       camera.position.set(0.95, 1.66, 0.42);
       controls.target.set(0, 1.59, 0);
+    } else if (preset === 'shoulders') {
+      camera.position.set(1.25, 1.48, 0.72);
+      controls.target.set(0, 1.38, 0);
+    } else if (preset === 'waist') {
+      camera.position.set(1.25, 1.02, 0.85);
+      controls.target.set(0, 0.96, 0);
+    } else if (preset === 'knees') {
+      camera.position.set(1.2, 0.56, 0.92);
+      controls.target.set(0, 0.48, 0);
     } else if (preset === 'feet') {
-      camera.position.set(0.95, 0.28, 0.95);
-      controls.target.set(0, 0.12, 0);
+      camera.position.set(0.75, 0.22, 0.72);
+      controls.target.set(0, 0.08, 0);
+    } else if (preset === 'blocks') {
+      camera.position.set(-0.22, 0.58, 2.05);
+      controls.target.set(-0.32, 0.42, 0);
     }
     controls.update();
   };
@@ -452,6 +493,29 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
   });
   ui.querySelector<HTMLInputElement>('#dbg-ik')!.addEventListener('change', (e) => {
     ikMarkers.visible = (e.target as HTMLInputElement).checked;
+  });
+  ui.querySelector<HTMLInputElement>('#dbg-wire')!.addEventListener('change', (e) => {
+    wireframe = (e.target as HTMLInputElement).checked;
+    model.setWireframe(wireframe);
+  });
+  const syncLayers = () => model.setLayerVisibility({ body: showBody, apparel: showApparel, hair: showHair, spikes: showSpikes });
+  ui.querySelector<HTMLInputElement>('#dbg-lbody')!.addEventListener('change', (e) => { showBody = (e.target as HTMLInputElement).checked; syncLayers(); });
+  ui.querySelector<HTMLInputElement>('#dbg-lapp')!.addEventListener('change', (e) => { showApparel = (e.target as HTMLInputElement).checked; syncLayers(); });
+  ui.querySelector<HTMLInputElement>('#dbg-lhair')!.addEventListener('change', (e) => { showHair = (e.target as HTMLInputElement).checked; syncLayers(); });
+  ui.querySelector<HTMLInputElement>('#dbg-lspk')!.addEventListener('change', (e) => { showSpikes = (e.target as HTMLInputElement).checked; syncLayers(); });
+
+  ui.querySelectorAll<HTMLButtonElement>('[data-light]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const l = btn.dataset.light!;
+      ui.querySelectorAll<HTMLButtonElement>('[data-light]').forEach((b) => {
+        b.style.background = b === btn ? '#f2c318' : '#1c2633';
+        b.style.color = b === btn ? '#080b10' : '#fff';
+      });
+      if (l === 'day') { scene.background = new THREE.Color(0x80afe0); sun.color.setHex(0xfff1dc); sun.intensity = 2.8; rim.color.setHex(0xdcebff); rim.intensity = 0.85; }
+      else if (l === 'golden') { scene.background = new THREE.Color(0xdc9e6c); sun.color.setHex(0xffbe7d); sun.intensity = 2.7; rim.color.setHex(0xffc988); rim.intensity = 1.1; }
+      else if (l === 'night') { scene.background = new THREE.Color(0x060b18); sun.color.setHex(0xf2f6ff); sun.intensity = 2.5; rim.color.setHex(0xdcebff); rim.intensity = 1.45; }
+      else { scene.background = new THREE.Color(0x18202c); sun.color.setHex(0xfff1dc); sun.intensity = 2.5; rim.color.setHex(0xaecbff); rim.intensity = 0.9; }
+    });
   });
 
   ui.querySelectorAll<HTMLButtonElement>('[data-cam]').forEach((btn) => {

@@ -654,8 +654,13 @@ export class Game {
       const spikeModel: SpikeModelId = r.isPlayer
         ? this.settings.spikeModel
         : aiSpikePool[(r.index + this.race.seed) % aiSpikePool.length];
-      const useLod: 0 | 1 = forceLod ?? (r.isPlayer ? 0 : 1);
-      const tpl = useLod === 0 ? this.glbTemplate : (this.glbTemplateLod1 ?? this.glbTemplate);
+      const useLod: LodLevel = forceLod ?? (r.isPlayer ? 0 : Math.abs(r.lane - (this.race.player?.lane ?? 4)) <= 1 ? 1 : 2);
+      const tpl =
+        useLod === 0
+          ? this.glbTemplate
+          : useLod === 1
+            ? (this.glbTemplateLod1 ?? this.glbTemplate)
+            : (this.glbTemplateLod2 ?? this.glbTemplateLod1 ?? this.glbTemplate);
       const model = new AthleteModel(
         {
           school: r.school,
@@ -676,6 +681,7 @@ export class Game {
           physique: this.race.isDistance && this.race.eventId !== '400m' ? 'distance' : 'sprint',
           diversityMorphs: r.diversityMorphs,
           initialLod: useLod,
+          pruneUnusedMeshes: true,
         },
         tpl
       );
@@ -1366,10 +1372,10 @@ export class Game {
       if (!this.perfHudEl) {
         this.perfHudEl = document.createElement('div');
         this.perfHudEl.style.cssText = `
-          position:fixed; bottom:12px; right:12px; z-index:999;
-          background:rgba(8,12,18,.88); color:#f2f5f8; padding:6px 10px;
-          border-left:3px solid #22c55e; border-radius:3px;
-          font:700 11px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+          position:fixed; bottom:max(8px, env(safe-area-inset-bottom)); right:max(8px, env(safe-area-inset-right)); z-index:999;
+          background:rgba(8,12,18,.88); color:#f2f5f8; padding:5px 8px; max-width:calc(100vw - 16px);
+          border-left:3px solid #22c55e; border-radius:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+          font:700 10px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
           pointer-events:none;
         `;
         document.body.appendChild(this.perfHudEl);

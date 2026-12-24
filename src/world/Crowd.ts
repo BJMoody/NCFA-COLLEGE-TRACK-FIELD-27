@@ -67,25 +67,32 @@ export class Crowd {
     const primary = new THREE.Color(primaryHex);
     const secondary = new THREE.Color(secondaryHex);
     const neutrals = [
-      new THREE.Color(0xd8dde5),
-      new THREE.Color(0x282d35),
-      new THREE.Color(0x52606d),
-      new THREE.Color(0x8e2424),
-      new THREE.Color(0x28548e),
-      new THREE.Color(0xcaa032),
-      new THREE.Color(0xe6e6e0),
+      new THREE.Color(0x283242), // navy jacket
+      new THREE.Color(0x3a3f47), // charcoal hoodie
+      new THREE.Color(0x5b6572), // heather slate
+      new THREE.Color(0x7c262c), // burgundy
+      new THREE.Color(0x265282), // collegiate blue
+      new THREE.Color(0x2a543c), // forest green
+      new THREE.Color(0x4b5539), // olive
+      new THREE.Color(0x9a7a2c), // muted gold
+      new THREE.Color(0x6e3a28), // rust
+      new THREE.Color(0x40335c), // plum
+      new THREE.Color(0x8e96a0), // storm gray
+      new THREE.Color(0xd2cfc6), // warm cream
+      new THREE.Color(0x1f242c), // black tee
+      new THREE.Color(0x3e5c76), // denim blue
     ];
 
     for (let i = 0; i < chosen.length; i++) {
       const s = chosen[i];
-      const isNear = s.z > 0 && s.z < 20.5;
+      const isNear = s.z > 0 && s.z < 16.5;
       const roll = rng.next();
       const color =
-        roll < 0.42
-          ? primary.clone().offsetHSL(0, 0, rng.range(-0.06, 0.06))
-          : roll < 0.58
-            ? secondary.clone().offsetHSL(0, 0, rng.range(-0.05, 0.05))
-            : rng.pick(neutrals).clone();
+        roll < 0.34
+          ? primary.clone().offsetHSL(rng.range(-0.02, 0.02), rng.range(-0.08, 0.06), rng.range(-0.08, 0.05))
+          : roll < 0.50
+            ? secondary.clone().offsetHSL(rng.range(-0.02, 0.02), rng.range(-0.08, 0.05), rng.range(-0.08, 0.05))
+            : rng.pick(neutrals).clone().offsetHSL(0, 0, rng.range(-0.06, 0.05));
 
       const archRoll = rng.next();
       const archetype =
@@ -173,7 +180,7 @@ export class Crowd {
   private makeMaskedAnimatedMaterial(hasVColor: boolean): THREE.MeshStandardMaterial {
     const mat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.84,
+      roughness: 0.86,
       metalness: 0.0,
       vertexColors: hasVColor,
     });
@@ -181,29 +188,23 @@ export class Crowd {
       shader.uniforms.uTime = this.uniforms.uTime;
       shader.uniforms.uExcite = this.uniforms.uExcite;
       shader.vertexShader =
-        `attribute float aPhase;\nattribute float aRowX;\nuniform float uTime;\nuniform float uExcite;\nvarying float vShirtMask;\n` +
+        `attribute float aPhase;\nattribute float aRowX;\nuniform float uTime;\nuniform float uExcite;\n` +
         shader.vertexShader.replace(
+          '#include <color_vertex>',
+          `#include <color_vertex>
+          float shirtMask = uv.x < 0.5 ? 1.0 : 0.0;
+          #ifdef USE_INSTANCING_COLOR
+            #if defined( USE_COLOR_ALPHA ) || defined( USE_COLOR )
+              vColor.rgb = mix(color.rgb, instanceColor, shirtMask);
+            #endif
+          #endif`
+        ).replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-          vShirtMask = uv.x < 0.5 ? 1.0 : 0.0;
           float wave = max(0.0, sin(uTime * 2.1 - aRowX * 0.06));
           float cheer = abs(sin(uTime * (4.8 + aPhase * 3.4) + aPhase * 37.0));
           transformed.y += (0.03 + cheer * 0.17) * uExcite + wave * 0.14 * smoothstep(0.25, 0.85, uExcite);`
         );
-      if (hasVColor) {
-        shader.vertexShader = shader.vertexShader.replace(
-          '#include <color_vertex>',
-          `#if defined( USE_COLOR_ALPHA ) || defined( USE_COLOR )
-            vec3 rawV = vColor.rgb;
-            #ifdef USE_INSTANCING_COLOR
-              vColor.rgb = mix(color.rgb, instanceColor, vShirtMask);
-            #else
-              vColor.rgb = color.rgb;
-            #endif
-          #endif`
-        );
-      }
-      shader.fragmentShader = `varying float vShirtMask;\n` + shader.fragmentShader;
     };
     return mat;
   }

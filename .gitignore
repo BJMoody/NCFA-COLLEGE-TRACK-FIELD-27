@@ -5,4 +5,6 @@ dist/
 public/audio/tts-cache/
 tools/blender/preview_*.png
 tools/blender/aaa/renders/
+*.blend1
+**/__pycache__/
 

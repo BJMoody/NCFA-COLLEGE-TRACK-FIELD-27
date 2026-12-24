@@ -167,7 +167,7 @@ export class Race {
     const otherSchools = this.rng.shuffle(SCHOOLS.filter((s) => s.id !== playerSchool.id));
     const firstPool = this.rng.shuffle(FIRST_NAMES);
     const lastPool = this.rng.shuffle(LAST_NAMES);
-    const hairPalette = [0x14100d, 0x1f1610, 0x3a2617, 0x5d3d22, 0x8b6236];
+    const hairPalette = [0x0c0a09, 0x16110e, 0x1e1510, 0x2c1b12, 0x382014];
     const hairPool = this.rng.shuffle([...HAIR_STYLES]);
     const isFemale = settings.athleteBuild === 'female';
 

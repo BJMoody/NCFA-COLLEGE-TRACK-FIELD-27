@@ -286,22 +286,23 @@ export class Renderer {
       }
     }
 
-    const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.18, 0.36, 1.05);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.18, 0.36, 1.35);
     composer.addPass(bloom);
+
+    // V4 PASS 2: ACES Filmic tone-mapping OutputPass executes BEFORE CinematicPostShader & SMAA
+    // so HDR pixels convert cleanly to [0..1] sRGB first — zero black unsharp ringing halo on lane lines!
+    composer.addPass(new OutputPass());
 
     const post = new ShaderPass(CinematicPostShader);
     post.uniforms.uResolution.value.set(w, h);
-    post.uniforms.uSharpen.value = this.quality.sharpen;
+    post.uniforms.uSharpen.value = 0.0;
     composer.addPass(post);
 
-    // SMAA executes cleanly in linear-sRGB right before OutputPass!
     if (this.quality.smaa) {
       const smaa = new SMAAPass();
       composer.addPass(smaa);
       this.smaaPass = smaa;
     }
-
-    composer.addPass(new OutputPass());
 
     this.composer = composer;
     this.bloomPass = bloom;

@@ -1,0 +1,23 @@
+# NCFA College Track & Field 27 — V4 Changelog (`art/v4-project-redemption`)
+
+- **Blender V4 Athlete Pipeline (`tools/blender/v4/build_athletes_v4.py`):**
+  - Clean ankle termination (`z < 0.068 * s_scale`) eliminating bare foot geometry inside track spikes.
+  - Replaced coarse face-predicate garment shells with `bmesh.ops.bisect_plane` tailored cuts and removed `Solidify` double shells to eliminate mirrored text bleed-through.
+  - Added modular body-region occlusion (`Body_Exposed`, `Body_CoreCovered`, `Body_Midriff`, `Body_UpperThigh`) and 3-nearest-vertex full bone weight transfer.
+  - Added `SpeedSuitMesh`, matte isotropic hair normal map, full-head cranial hair coverage (`min thickness 7.5mm`, `roughness 0.92`), and natural gravity-draped `Hair_Ponytail`.
+  - Enabled full per-LOD decimation across body, all 10 hairstyles, and all 5 outfits (LOD2 reduced from `73.6k` → `~19.3k` total / `~8.2k` active tris).
+- **Runtime Athlete & Biomechanics (`AthleteModel.ts`, `ProceduralGait.ts`, `Race.ts`, `AthleteDebug.ts`):**
+  - Added modular body-mask toggling, `pruneUnusedMeshes: true` for live races, `setWireframe`, `setLayerVisibility`, and `speedsuit` support (`data.ts`).
+  - Removed waist-pulling singlet Z-offset vertex shader and glossy Kajiya-Kay hair sheen.
+  - Fixed running hand orientation (`forearm yaw = 0.0` thumbs-up / palms-inward) and true per-finger anatomical flexion axes.
+  - Replaced tan skin-matching hair colors in `src/sim/Race.ts` with rich distinct dark hair tones.
+  - Reworked `applyBlockIK()` with iterative shoulder-reach clamping, hands behind start line, and safe upright shin-relative foot angles.
+  - Upgraded `?debug=athlete` with `SpeedSuit`, wireframe/layer toggles, studio/day/golden/night lights, and `Shoulders`/`Waist`/`Knees`/`Blocks` camera presets.
+- **Track, Crowd, Stadium, Lighting & Mobile HUD (`Track.ts`, `Crowd.ts`, `Stadium.ts`, `Lighting.ts`, `Renderer.ts`, `CityEnvironments.ts`, `hud.css`, `Game.ts`):**
+  - Matched track curve tessellation (`128 === 128`), enabled `receiveShadow = true` on matte lane lines, moved `OutputPass()` before `CinematicPostShader`/`SMAAPass` (`uSharpen = 0.0`).
+  - Fixed `Crowd.ts` `#include <color_vertex>` multi-color shader mask + 14 neutral fan colors + tighter LOD1 distance threshold (`z < 16.5`).
+  - Removed fake additive `floodBeams` cones, calibrated night bloom (`threshold: 1.35, strength: 0.18`), fixed curved grandstand winding, added collegiate pennant flags, softened campus brick night glow.
+  - Fixed mobile `390×844` `.live-ladder` overlap (top-right dock) and boosted `.dist-badge.speed` contrast.
+- **Repo Hygiene & Docs:**
+  - Updated `.gitignore` (`*.blend1`, `**/__pycache__/`).
+  - Added `docs/V4_*.md` implementation, root-cause, asset inventory, performance baseline, character/apparel/biomechanics/stadium specs, test matrix, visual QA report, and changelog.

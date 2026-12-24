@@ -169,7 +169,8 @@ function evalArm(phi: number, s: number, prof: BiomechProfile): { shoulder: numb
   const shoulder = fwd + back;
   const swing01 = (Math.cos(Math.PI * 2 * (p - 0.26)) + 1) * 0.5;
   const elbow = lerp(prof.elbowMin, prof.elbowMax, swing01) * (0.76 + 0.24 * s);
-  const inwardYaw = lerp(0.05, 0.28, swing01) * w;
+  // V4: Strictly sagittal cheek-to-hip arm carriage (eliminates cross-body flapping!)
+  const inwardYaw = lerp(0.01, 0.055, swing01) * w;
   return { shoulder, elbow, inwardYaw };
 }
 
@@ -499,8 +500,12 @@ export class ProceduralGait {
       const tuckR = 0.06 * SIGN.rightArmAdduct * (1 - leanBlend);
       this.setTarget('leftarm', armShL * SIGN.shoulderFlex, tuckL, yawL);
       this.setTarget('rightarm', armShR * SIGN.shoulderFlex, tuckR, yawR);
+      // V4 PASS 2: Neutral zero-yaw forearm — base mesh already has thumbs forward / palms inward!
+      // Bending the elbow naturally puts thumbs UP and palms INWARD with straight relaxed wrists!
       this.setTarget('leftforearm', elbL * SIGN.elbowFlex, 0, 0);
       this.setTarget('rightforearm', elbR * SIGN.elbowFlex, 0, 0);
+      this.setTarget('lefthand', 0, 0, 0);
+      this.setTarget('righthand', 0, 0, 0);
       this.desiredHandPose = prof.handPose;
     }
 

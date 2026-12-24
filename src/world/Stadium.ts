@@ -311,10 +311,10 @@ export class Stadium {
         for (let s = 0; s < endSegs; s++) {
           const i0 = baseIdx + s * 3;
           const i1 = i0 + 3;
-          // Riser face
-          indices.push(i0, i0 + 1, i1, i1, i0 + 1, i1 + 1);
-          // Tread face
-          indices.push(i0 + 1, i0 + 2, i1 + 1, i1 + 1, i0 + 2, i1 + 2);
+          // Inward-facing winding toward curve center (clean normals without DoubleSide band-aid!)
+          indices.push(i0, i1, i0 + 1, i1, i1 + 1, i0 + 1);
+          // Upward-facing tread face
+          indices.push(i0 + 1, i1 + 1, i0 + 2, i1 + 1, i1 + 2, i0 + 2);
         }
       }
       const geo = new THREE.BufferGeometry();
@@ -326,7 +326,6 @@ export class Stadium {
         color: 0x3b4450,
         roughness: 0.88,
         metalness: 0.04,
-        side: THREE.DoubleSide,
       });
       const mesh = new THREE.Mesh(geo, standCurveMat);
       mesh.receiveShadow = true;
@@ -338,6 +337,27 @@ export class Stadium {
       const wall = new THREE.Mesh(wallGeo, new THREE.MeshStandardMaterial({ color: 0x162230, roughness: 0.72, side: THREE.DoubleSide }));
       wall.position.set(cx, topH * 0.5, cz);
       this.group.add(wall);
+      // Original NCFA collegiate upper-rim pennant flags along curved stand rim (1 InstancedMesh draw call!)
+      const flagGeo = new THREE.PlaneGeometry(1.4, 2.2);
+      const flagMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, side: THREE.DoubleSide });
+      const flagCount = 12;
+      const flagInst = new THREE.InstancedMesh(flagGeo, flagMat, flagCount);
+      const flagDummy = new THREE.Object3D();
+      const flagPalette = [0x0f5a32, 0xf2c318, 0x0b2244, 0x9b1322, 0xc2561a, 0x1b4d8c];
+      const fCol = new THREE.Color();
+      for (let i = 0; i < flagCount; i++) {
+        const u = (i + 0.5) / flagCount;
+        const ang = midAng - endArcSpan * 0.46 + u * endArcSpan * 0.92;
+        flagDummy.position.set(cx + Math.cos(ang) * outerR, topH + 1.2, cz + Math.sin(ang) * outerR);
+        flagDummy.rotation.set(0, -ang + Math.PI * 0.5, 0);
+        flagDummy.updateMatrix();
+        flagInst.setMatrixAt(i, flagDummy.matrix);
+        fCol.setHex(flagPalette[i % flagPalette.length]);
+        flagInst.setColorAt(i, fCol);
+      }
+      flagInst.instanceMatrix.needsUpdate = true;
+      if (flagInst.instanceColor) flagInst.instanceColor.needsUpdate = true;
+      this.group.add(flagInst);
     };
     buildCurvedStand(CURVE1_CX, CURVE_CZ, 0.0); // East curve stand
     buildCurvedStand(CURVE2_CX, CURVE_CZ, Math.PI); // West curve stand
@@ -642,60 +662,9 @@ export class Stadium {
       this.floodHalos.push(halo);
       this.group.add(halo);
 
-      // Volumetric downward floodlight beam cone (visible at night!)
-      const target = new THREE.Vector3(
-        THREE.MathUtils.clamp(lx * 0.55 + 25, 10, 105),
-        0,
-        lz > -36 ? -12 : -58
-      );
-      const beamOrigin = new THREE.Vector3(lx, 38.5, lz);
-      const beamVec = target.clone().sub(beamOrigin);
-      const beamLen = beamVec.length();
-      const beamGeo = new THREE.CylinderGeometry(2.4, 24, beamLen, 24, 1, true);
-      // V3 Soft Fresnel edge-faded volumetric shaft shader (ZERO hard vertical cylinder edges!)
-      const beamMat = new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-        toneMapped: false,
-        uniforms: {
-          uColor: { value: new THREE.Color(0xdceaff) },
-          uOpacity: { value: 0.048 },
-        },
-        vertexShader: `
-          varying vec2 vUv;
-          varying vec3 vNormalV;
-          varying vec3 vViewPos;
-          void main() {
-            vUv = uv;
-            vec4 mv = modelViewMatrix * vec4(position, 1.0);
-            vViewPos = -mv.xyz;
-            vNormalV = normalize(normalMatrix * normal);
-            gl_Position = projectionMatrix * mv;
-          }
-        `,
-        fragmentShader: `
-          uniform vec3 uColor;
-          uniform float uOpacity;
-          varying vec2 vUv;
-          varying vec3 vNormalV;
-          varying vec3 vViewPos;
-          void main() {
-            float fresnel = pow(max(0.0, abs(dot(normalize(vNormalV), normalize(vViewPos)))), 3.4);
-            float vFade = smoothstep(0.0, 0.58, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
-            float alpha = fresnel * vFade * uOpacity;
-            gl_FragColor = vec4(uColor, alpha);
-          }
-        `,
-      });
+      // V4: Remove fake geometric additive floodBeams cylinder cones (eliminates sharp dark night sky edges!).
+      // Authentic stadium night lighting relies on crisp emissive fixture banks + soft radial glare halos + real lights!
       void beamTex;
-      const beam = new THREE.Mesh(beamGeo, beamMat);
-      beam.position.copy(beamOrigin).addScaledVector(beamVec, 0.5);
-      beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), beamVec.clone().normalize());
-      beam.visible = false;
-      this.floodBeams.push(beam);
-      this.group.add(beam);
     }
 
     // Glowing architectural under-roof & press-box light strips (night mode)

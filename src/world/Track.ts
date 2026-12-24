@@ -233,8 +233,11 @@ function makeContactShadowTexture(): THREE.CanvasTexture {
 export interface BlockContactTargets {
   frontPedalWorld: THREE.Vector3;
   rearPedalWorld: THREE.Vector3;
+  frontPedalNormal: THREE.Vector3;
+  rearPedalNormal: THREE.Vector3;
   leftHandWorld: THREE.Vector3;
   rightHandWorld: THREE.Vector3;
+  startLineWorld: THREE.Vector3;
   hipsMarksWorld: THREE.Vector3;
   hipsSetWorld: THREE.Vector3;
   heading: number;
@@ -314,33 +317,32 @@ export class Track {
       side: THREE.DoubleSide,
     });
 
-    // Painted-in regulation line materials (inherit rubber normal grain so paint looks applied, not floating!)
+    // V4 PASS 2: Crisp painted chalk lane lines (no normalMap micro-aliasing, depthWrite:true, zero black border!)
     const makeLineMat = (color: number, polyOffset = -1) =>
       new THREE.MeshStandardMaterial({
         color,
         map: paintMap,
-        normalMap,
-        normalScale: new THREE.Vector2(0.32, 0.32),
-        roughness: 0.68,
-        metalness: 0.02,
+        roughness: 0.86,
+        metalness: 0.0,
+        depthWrite: true,
         polygonOffset: true,
         polygonOffsetFactor: polyOffset,
-        polygonOffsetUnits: polyOffset,
+        polygonOffsetUnits: polyOffset * 2,
         side: THREE.DoubleSide,
       });
 
-    const lineMat = makeLineMat(0xf4f4ee, -1);
-    const greenBreakMat = makeLineMat(0x16a34a, -2);
-    const goldStaggerMat = makeLineMat(0xf5c418, -2);
-    const blueZoneMat = makeLineMat(0x2563eb, -2);
+    const lineMat = makeLineMat(0xd8dce0, -1);
+    const greenBreakMat = makeLineMat(0x1b8d47, -3);
+    const goldStaggerMat = makeLineMat(0xd4aa1e, -3);
+    const blueZoneMat = makeLineMat(0x285bc4, -3);
 
     const staticBatches = new Map<THREE.Material, THREE.BufferGeometry[]>();
     const addFlat = (geo: THREE.BufferGeometry, mat: THREE.Material, receive = true) => {
       if (geo.attributes.uv && !geo.attributes.uv1) {
         geo.setAttribute('uv1', geo.attributes.uv);
       }
-      if (!receive && mat !== this.trackMat) {
-        // Batch static painted markings by material -> collapses ~130 draw calls into 4!
+      if (mat !== this.trackMat) {
+        // Batch static painted markings by material -> 4 draw calls WITH receiveShadow=true!
         let list = staticBatches.get(mat);
         if (!list) {
           list = [];
@@ -371,17 +373,17 @@ export class Track {
     addFlat(arcStrip(CURVE2_CX, CURVE_CZ, CURVE_R + TRACK_WIDTH, CURVE_R + TRACK_WIDTH + 2.74, -Math.PI / 2, -Math.PI * 1.5, -0.005, 128), apronMat);
     addFlat(arcStrip(CURVE2_CX, CURVE_CZ, CURVE_R - 1.2, CURVE_R, -Math.PI / 2, -Math.PI * 1.5, -0.005, 128), apronMat);
 
-    // 3. Lane lines (0.05m wide painted strips at y=0.009 to eliminate curve Z-fighting) — 112-segment curves
+    // 3. Lane lines (0.05m wide painted strips, matched 128 === 128 curve segments, y=0.008 -> ZERO Z-fighting!)
     const lw = 0.05;
     for (let i = 0; i <= NUM_LANES; i++) {
       const z = i * LANE_WIDTH;
-      addFlat(rectStrip(-10, 125, z - lw / 2, z + lw / 2, 0.009), lineMat, false);
+      addFlat(rectStrip(-10, 125, z - lw / 2, z + lw / 2, 0.008), lineMat, true);
 
       const r = CURVE_R + i * LANE_WIDTH;
-      addFlat(arcStrip(CURVE1_CX, CURVE_CZ, r - lw / 2, r + lw / 2, Math.PI / 2, -Math.PI / 2, 0.009, 112), lineMat, false);
+      addFlat(arcStrip(CURVE1_CX, CURVE_CZ, r - lw / 2, r + lw / 2, Math.PI / 2, -Math.PI / 2, 0.008, 128), lineMat, true);
       const bz = BACK_Z - i * LANE_WIDTH;
-      addFlat(rectStrip(CURVE2_CX, CURVE1_CX, bz - lw / 2, bz + lw / 2, 0.009), lineMat, false);
-      addFlat(arcStrip(CURVE2_CX, CURVE_CZ, r - lw / 2, r + lw / 2, -Math.PI / 2, -Math.PI * 1.5, 0.009, 112), lineMat, false);
+      addFlat(rectStrip(CURVE2_CX, CURVE1_CX, bz - lw / 2, bz + lw / 2, 0.008), lineMat, true);
+      addFlat(arcStrip(CURVE2_CX, CURVE_CZ, r - lw / 2, r + lw / 2, -Math.PI / 2, -Math.PI * 1.5, 0.008, 128), lineMat, true);
     }
 
     // 10m straightaway distance tick marks along Lane 1 & Lane 8 edges
@@ -554,7 +556,8 @@ export class Track {
       for (const sg of geos) sg.dispose();
       if (merged) {
         const m = new THREE.Mesh(merged, mat);
-        m.receiveShadow = false;
+        m.receiveShadow = true;
+        m.renderOrder = 2;
         this.group.add(m);
       }
     });
@@ -1122,16 +1125,23 @@ export class Track {
     anchor.updateMatrixWorld(true);
     const localToWorld = (lx: number, ly: number, lz: number) =>
       new THREE.Vector3(lx, ly, lz).applyMatrix4(anchor.matrixWorld);
+    const localDirToWorld = (lx: number, ly: number, lz: number) =>
+      new THREE.Vector3(lx, ly, lz).applyQuaternion(anchor.quaternion).normalize();
 
-    // Starting block anchor is at 0.55m behind the start line (+X = forward down lane)
-    // Left (front) pedal: local (+0.10, 0.095, -0.115); Right (rear) pedal: local (-0.17, 0.095, +0.115)
+    // Starting block anchor is at 0.55m behind the start line (+X = forward down lane).
+    // Front pedal sloped ~50°, rear pedal sloped ~62° facing forward-up (+X, +Y).
+    const fSlope = THREE.MathUtils.degToRad(50);
+    const rSlope = THREE.MathUtils.degToRad(62);
     return {
-      frontPedalWorld: localToWorld(0.10, 0.095, -0.115),
-      rearPedalWorld: localToWorld(-0.17, 0.095, 0.115),
-      leftHandWorld: localToWorld(0.50, 0.014, -0.21),
-      rightHandWorld: localToWorld(0.50, 0.014, 0.21),
-      hipsMarksWorld: localToWorld(0.07, 0.44, 0.0),
-      hipsSetWorld: localToWorld(0.23, 0.61, 0.0),
+      frontPedalWorld: localToWorld(0.10, 0.088, -0.115),
+      rearPedalWorld: localToWorld(-0.19, 0.094, 0.115),
+      frontPedalNormal: localDirToWorld(Math.sin(fSlope), Math.cos(fSlope), 0),
+      rearPedalNormal: localDirToWorld(Math.sin(rSlope), Math.cos(rSlope), 0),
+      leftHandWorld: localToWorld(0.49, 0.0, -0.21),
+      rightHandWorld: localToWorld(0.49, 0.0, 0.21),
+      startLineWorld: localToWorld(0.55, 0.0, 0.0),
+      hipsMarksWorld: localToWorld(-0.04, 0.46, 0.0),
+      hipsSetWorld: localToWorld(0.06, 0.78, 0.0),
       heading: anchor.rotation.y,
     };
   }

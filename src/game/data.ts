@@ -277,8 +277,8 @@ export interface GameSettings {
   athleteBuild: AthleteBuild;
   spikeModel: SpikeModelId;
   hairStyle?: string;
-  apparelTop?: 'singlet' | 'crop';
-  apparelBottom?: 'shorts' | 'halftights';
+  apparelTop?: 'singlet' | 'crop' | 'speedsuit';
+  apparelBottom?: 'shorts' | 'halftights' | 'speedsuit';
   bibMode?: 'front' | 'front_rear';
   allowRareDistress?: boolean;
   athleteName: string;

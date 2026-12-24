@@ -185,4 +185,4 @@ check(
 if (failures > 0) {
   throw new Error(`motiontest FAILED with ${failures} issue(s).`);
 }
-console.log('\nAll V3 motiontest checks PASSED.');
+console.log('\nAll V4 motiontest checks PASSED.');

@@ -678,16 +678,16 @@ export class CityEnvironments {
     }
     for (let y = 14; y < s; y += 44) {
       for (let x = 12; x < s; x += 36) {
-        const lit = ((x * 7 + y * 13) % 9) < 3;
+        const lit = ((x * 7 + y * 13) % 11) < 2;
         if (emissiveOnly) {
           if (lit) {
-            ctx.fillStyle = '#ffda98';
+            ctx.fillStyle = ((x + y) % 3 === 0) ? '#b89462' : '#8a7250';
             ctx.fillRect(x + 2, y + 2, 14, 20);
           }
         } else {
-          ctx.fillStyle = '#d4cbb8';
+          ctx.fillStyle = '#bfb6a6';
           ctx.fillRect(x - 1, y - 1, 20, 26);
-          ctx.fillStyle = lit ? '#6e7e8c' : '#24303e';
+          ctx.fillStyle = lit ? '#465462' : '#1b2430';
           ctx.fillRect(x + 2, y + 2, 14, 20);
         }
       }
@@ -795,11 +795,11 @@ export class CityEnvironments {
 
   setNightMode(isNight: boolean): void {
     this.waterUniforms.uNight.value = isNight ? 1.0 : 0.0;
-    for (const gm of this.glassMats) gm.emissiveIntensity = isNight ? 0.92 : 0.0;
-    for (const mm of this.midMats) mm.emissiveIntensity = isNight ? 0.80 : 0.0;
+    for (const gm of this.glassMats) gm.emissiveIntensity = isNight ? 0.56 : 0.0;
+    for (const mm of this.midMats) mm.emissiveIntensity = isNight ? 0.34 : 0.0;
     for (const ac of this.glowAccents) ac.color.setHex(isNight ? 0xe8f4ff : 0xc8d4e0);
-    this.utTowerGlow.emissiveIntensity = isNight ? 1.35 : 0.0;
-    this.frostCrownMat.emissiveIntensity = isNight ? 0.65 : 0.0;
+    this.utTowerGlow.emissiveIntensity = isNight ? 0.95 : 0.0;
+    this.frostCrownMat.emissiveIntensity = isNight ? 0.52 : 0.0;
     this.beaconMat.color.setHex(isNight ? 0xff2b2b : 0x552222);
   }
 

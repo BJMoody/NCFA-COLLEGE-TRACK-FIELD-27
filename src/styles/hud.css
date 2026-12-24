@@ -486,9 +486,9 @@ html, body {
   color: #39e58c;
 }
 .dist-badge.speed {
-  background: rgba(242, 195, 24, 0.28);
+  background: rgba(10, 14, 22, 0.88);
   border-color: #f2c318;
-  color: #ffe46b;
+  color: #f2c318;
 }
 
 /* ---------- Commentary Ticker ---------- */
@@ -1611,4 +1611,106 @@ html, body {
 }
 .letterbox-active .ticker {
   bottom: calc(7vh + 12px);
+}
+
+/* ---------- V4 Mobile Portrait Responsive Hardening (320px - 640px) ---------- */
+@media (max-width: 640px) {
+  .score-bug {
+    top: max(10px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    max-width: calc(100vw - 20px);
+  }
+  .bug-meta {
+    padding: 4px 7px;
+  }
+  .bug-eyebrow {
+    display: none;
+  }
+  .bug-event {
+    font-size: 11px;
+  }
+  .bug-wind {
+    font-size: 8px;
+  }
+  .bug-clock {
+    padding: 4px 8px;
+    font-size: 18px;
+    min-width: 60px;
+  }
+  .live-ladder {
+    top: max(10px, env(safe-area-inset-top));
+    bottom: auto;
+    right: max(10px, env(safe-area-inset-right));
+    min-width: 118px;
+    max-width: 41vw;
+    opacity: 0.92;
+  }
+  .ladder-row {
+    padding: 3px 8px;
+    font-size: 10px;
+    gap: 5px;
+  }
+  .lower-third {
+    left: 10px;
+    right: 10px;
+    bottom: max(112px, calc(env(safe-area-inset-bottom) + 100px));
+    max-width: calc(100vw - 20px);
+  }
+  .lt-school-block {
+    width: 54px;
+    font-size: 15px;
+  }
+  .lt-body {
+    padding: 8px 12px;
+    min-width: 0;
+    flex: 1;
+  }
+  .lt-name {
+    font-size: 18px;
+  }
+  .lt-stats {
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 10px;
+  }
+  .ticker {
+    left: 10px;
+    right: 10px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    font-size: 10px;
+    max-width: calc(100vw - 20px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .v2-events-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .v2-split-row {
+    grid-template-columns: 1fr;
+  }
+  .v2-drawer {
+    left: 10px;
+    right: 10px;
+    width: auto;
+    top: auto;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    max-height: 56vh;
+  }
+  .v2-schools-mini {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 430px) {
+  .bug-clock {
+    font-size: 17px;
+    min-width: 60px;
+    padding: 4px 8px;
+  }
+  .replay-bug {
+    font-size: 10px;
+    padding: 4px 10px;
+    white-space: nowrap;
+  }
 }
