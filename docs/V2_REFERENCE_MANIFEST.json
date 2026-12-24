@@ -1,0 +1,64 @@
+{
+  "schema_version": "2.0",
+  "project": "NCFA College Track & Field 27 — V2 Corrective Rebuild",
+  "branch": "art/v2-corrective-rebuild",
+  "policy": "Research and calibration references only. No third-party editorial photos, logos, or proprietary game assets are copied or redistributed inside public/.",
+  "local_reference_pack": "/Users/brandonmoody/Downloads/NCFA_V2_References",
+  "external_sources": [
+    {
+      "category": "presentation_benchmark",
+      "title": "EA Sports College Football 26 — Campus Huddle Presentation",
+      "url": "https://www.ea.com/games/ea-sports-college-football/college-football-26/news/cfb26-campus-huddle-presentation",
+      "study": "Material response, cloth tension, realistic scale, broadcast lighting contrast, crowd density"
+    },
+    {
+      "category": "biomechanics_100m",
+      "title": "2026 NCAA Outdoor Championships — Women's 100m Final",
+      "url": "https://www.ncaa.com/video/trackfield-outdoor-women/2026-06-13/womens-100m-final-2026-ncaa-outdoor-track-and-field-championships",
+      "study": "Block start, drive phase, max velocity upright form, tape lean"
+    },
+    {
+      "category": "biomechanics_800m",
+      "title": "2026 NCAA Outdoor Championships — Men's 800m Final",
+      "url": "https://www.ncaa.com/video/trackfield-outdoor-men/2026-06-12/mens-800m-final-2026-ncaa-outdoor-track-and-field-championships",
+      "study": "One-turn stagger break, middle-distance stride length/cadence, finishing kick"
+    },
+    {
+      "category": "biomechanics_science",
+      "title": "World Athletics — The Science of Sprinting",
+      "url": "https://worldathletics.org/competitions/world-athletics-ultimate-championship/2026/news/feature/the-science-of-sprinting",
+      "study": "Ground contact times, step frequency, step length, speed-distance curve"
+    },
+    {
+      "category": "biomechanics_1500m",
+      "title": "World Athletics — 1500 Metres",
+      "url": "https://worldathletics.org/disciplines/middle-distance/1500-metres",
+      "study": "Economical middle-distance gait, pack tactics, bell-lap surge"
+    },
+    {
+      "category": "photo_finish",
+      "title": "World Athletics — Paris 2024 Men's 100m & Seiko Tokyo 1991 Photo Finish",
+      "url": "https://worldathletics.org/en/news/paris-2024-olympics-report-men-100m",
+      "study": "Torso-plane line-scan timing, official FAT rounding, close-finish evidence"
+    },
+    {
+      "category": "post_race_recovery",
+      "title": "Bundled NCFA V2 Reference Pack — 03_Post_Race",
+      "url": "https://www.theguardian.com/sport/2017/aug/13/drama-at-the-world-athletics-championships-a-photo-essay",
+      "study": "Hands-on-knees, lying recovery, teammate embraces, emotional variety, infield spacing"
+    }
+  ],
+  "inspected_local_images": [
+    "05_User_Provided/Defects/Screenshot 2026-12-23 at 5.22.51 PM.webp",
+    "05_User_Provided/Defects/Screenshot 2026-12-23 at 5.24.04 PM.webp",
+    "05_User_Provided/Defects/Screenshot 2026-12-23 at 5.24.21 PM.webp",
+    "05_User_Provided/Defects/Screenshot 2026-12-23 at 5.24.52 PM.webp",
+    "05_User_Provided/Defects/Screenshot 2026-12-23 at 5.30.42 PM.webp",
+    "05_User_Provided/1500m_Live_QA/1500m_gait_sequence_4_to_5_33s.jpg",
+    "05_User_Provided/1500m_Live_QA/1500m_mid_recording.jpg",
+    "01_Sprinters/Block_Start/womens_collegiate_set.jpg",
+    "02_Middle_Distance_Distance/1500m/womens_collegiate_1500m.jpg",
+    "03_Post_Race/Editorial_Previews/800m_hands_on_knees.jpg",
+    "04_Graphics_Benchmarks/User_Provided/easports.jpeg"
+  ]
+}
