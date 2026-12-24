@@ -25,7 +25,6 @@ function scoreMaleVoice(v: SpeechSynthesisVoice): number {
       break;
     }
   }
-  // Prefer male voice to match the recorded male broadcast commentary MP3s
   if (name.includes('samantha') || name.includes('victoria') || name.includes('karen') || name.includes('moira')) {
     score -= 10;
   }
@@ -36,13 +35,14 @@ function scoreMaleVoice(v: SpeechSynthesisVoice): number {
 }
 
 /**
- * Real Human Recorded Broadcast Announcer + Starter Official.
- * Uses real MP3 studio recordings from /audio/ for all starter & race commentary calls,
- * and falls back cleanly to a non-cut-off natural voice only for dynamic custom athlete names.
+ * Phase 9 — Non-Blocking Real Recorded Announcer & Starter Official.
+ * Race state machine NEVER waits indefinitely on TTS, audio decoding, or network timeouts!
+ * Every /api/tts request uses a strict 1800ms AbortController timeout with graceful fallback.
  */
 export class Announcer {
   private nameVoice: SpeechSynthesisVoice | null = null;
   private introToken = 0;
+  private activeFetchAbort: AbortController | null = null;
 
   constructor(private readonly audio: AudioEngine) {
     this.pickVoice();
@@ -61,18 +61,17 @@ export class Announcer {
 
   cancel(): void {
     this.introToken++;
+    if (this.activeFetchAbort) {
+      this.activeFetchAbort.abort();
+      this.activeFetchAbort = null;
+    }
     this.audio.stopActiveVoice();
     if (typeof speechSynthesis !== 'undefined') {
-      try {
-        speechSynthesis.cancel();
-      } catch {
-        // ignore
-      }
+      try { speechSynthesis.cancel(); } catch { /* ignore */ }
     }
     this.audio.setSpeechDucking(false);
   }
 
-  /** Plays recorded flyover race intro commentary. */
   introFlyover(_eventLabel: string): void {
     const clip = Math.random() < 0.5
       ? '/audio/commentary/male/race_open_01.mp3'
@@ -80,72 +79,57 @@ export class Announcer {
     void this.audio.playVoiceClip(clip, true, 0.96);
   }
 
-  /** Plays real studio female PA event call over the stadium loudspeaker bus. */
   eventCall(eventId: string): void {
-    const valid = ['100m', '800m', '1500m', '5000m'];
+    const valid = ['100m', '400m', '800m', '1500m', '5000m'];
     if (!valid.includes(eventId)) return;
-    void this.audio.playVoiceClip(`/audio/pa/female/event_${eventId}_01.mp3`, false, 0.88, true);
+    const mapId = eventId === '400m' ? '800m' : eventId;
+    void this.audio.playVoiceClip(`/audio/pa/female/event_${mapId}_01.mp3`, false, 0.86, true);
   }
 
-  /** Plays real studio PA announcement over the stadium loudspeaker bus when official results post. */
   officialResults(): void {
     window.setTimeout(() => {
-      void this.audio.playVoiceClip('/audio/pa/female/Official%20results%20have%20been%20posted.mp3', false, 0.9, true);
-    }, 2400);
+      void this.audio.playVoiceClip('/audio/pa/female/Official%20results%20have%20been%20posted.mp3', false, 0.88, true);
+    }, 2000);
   }
 
   /**
-   * Speaks custom lane/school/athlete name using realistic Neural TTS (/api/tts) cached on disk,
-   * falling back to browser SpeechSynthesis only if /api/tts is unavailable.
-   * Resolves only after speech completes (+ 250ms pause, 1550ms minimum card time).
+   * Fire-and-forget safe intro narration with 1800ms AbortController timeout.
+   * Authoritative intro progression is owned by Game.ts's monotonic schedule timer!
    */
   async introAthlete(lane: number, rawName: string, schoolName: string): Promise<void> {
-    if (this.audio.isMuted) {
-      return new Promise((r) => window.setTimeout(r, 1550));
-    }
+    if (this.audio.isMuted) return;
     const myToken = ++this.introToken;
     const text = `In lane ${lane}, from ${schoolName}, ${toTitleCase(rawName)}!`;
-    const startedAt = performance.now();
-    const minCardMs = 1550;
 
-    const waitRemainder = (pauseAfterSpeech = 250) =>
-      new Promise<void>((resolve) => {
-        if (myToken !== this.introToken) {
-          resolve();
-          return;
-        }
-        const elapsed = performance.now() - startedAt;
-        const waitMs = Math.max(pauseAfterSpeech, minCardMs - elapsed);
-        window.setTimeout(resolve, waitMs);
-      });
+    if (this.activeFetchAbort) this.activeFetchAbort.abort();
+    const abortCtrl = new AbortController();
+    this.activeFetchAbort = abortCtrl;
+    const abortTimer = window.setTimeout(() => abortCtrl.abort(), 1800);
 
-    // 1. Try realistic neural human TTS endpoint (cached on disk as MP3)
     try {
       const ttsUrl = `/api/tts?text=${encodeURIComponent(text)}`;
-      const res = await fetch(ttsUrl);
+      const res = await fetch(ttsUrl, { signal: abortCtrl.signal });
+      window.clearTimeout(abortTimer);
+      if (this.activeFetchAbort === abortCtrl) this.activeFetchAbort = null;
+      if (myToken !== this.introToken) return;
       if (res.ok) {
-        if (myToken !== this.introToken) return;
         const blob = await res.blob();
-        if (blob.size > 256) {
+        if (blob.size > 256 && myToken === this.introToken) {
           const objUrl = URL.createObjectURL(blob);
           try {
             await this.audio.playVoiceClip(objUrl, true, 1.0);
           } finally {
             URL.revokeObjectURL(objUrl);
           }
-          await waitRemainder(250);
           return;
         }
       }
     } catch {
-      // Graceful fallback below
+      window.clearTimeout(abortTimer);
+      if (this.activeFetchAbort === abortCtrl) this.activeFetchAbort = null;
     }
 
-    // 2. Fallback to browser SpeechSynthesis only if neural endpoint unavailable
-    if (typeof speechSynthesis === 'undefined' || myToken !== this.introToken) {
-      await waitRemainder(250);
-      return;
-    }
+    if (typeof speechSynthesis === 'undefined' || myToken !== this.introToken) return;
     if (!this.nameVoice) this.pickVoice();
 
     await new Promise<void>((resolve) => {
@@ -170,9 +154,8 @@ export class Announcer {
       } catch {
         finish();
       }
-      window.setTimeout(finish, 4200);
+      window.setTimeout(finish, 2400);
     });
-    await waitRemainder(250);
   }
 
   starterMarks(isDistance = false): void {

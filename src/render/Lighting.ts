@@ -97,44 +97,70 @@ export class Lighting {
       this.scene.fog = new THREE.Fog(0xbfd3e6, 220, 900);
 
       this.keyLight.color.setHex(0xfff1dc);
-      this.keyLight.intensity = 3.0;
-      this.fillLight.color.setHex(0xffd9b0);
-      this.fillLight.position.set(140, 28, -95);
-      this.fillLight.intensity = 0.55;
-      this.hemiLight.color.setHex(0xcfe3ff);
-      this.hemiLight.groundColor.setHex(0x4a5d3a);
-      this.hemiLight.intensity = 0.45;
-      this.scene.environmentIntensity = 0.85;
+      this.keyLight.intensity = 2.65;
+      this.fillLight.color.setHex(0xcbe0ff);
+      this.fillLight.position.set(140, 32, -95);
+      this.fillLight.intensity = 0.85;
+      this.hemiLight.color.setHex(0xd8e8ff);
+      this.hemiLight.groundColor.setHex(0x526444);
+      this.hemiLight.intensity = 0.72;
+      this.scene.environmentIntensity = 0.82;
 
-      this.gfx.setExposure(0.9);
-      this.gfx.setBloom(0.18, 1.05, 0.4);
+      this.gfx.setExposure(0.88);
+      this.gfx.setBloom(0.14, 1.08, 0.35);
       this.bakeEnvironment();
     } else if (preset === 'golden') {
-      // Golden Hour championship finals (low warm sun, long dramatic shadows, cool sky fill)
-      this.keyDir.set(-0.78, 0.19, 0.59).normalize();
-      u['turbidity'].value = 6.8;
-      u['rayleigh'].value = 2.6;
-      u['mieCoefficient'].value = 0.011;
-      u['mieDirectionalG'].value = 0.86;
+      this.keyDir.set(-0.78, 0.24, 0.58).normalize();
+      u['turbidity'].value = 6.2;
+      u['rayleigh'].value = 2.4;
+      u['mieCoefficient'].value = 0.009;
+      u['mieDirectionalG'].value = 0.84;
       u['sunPosition'].value.copy(this.keyDir);
 
       this.sky.visible = true;
       this.stars.visible = false;
-      this.scene.background = new THREE.Color(0xdc9966);
-      this.scene.fog = new THREE.Fog(0xd8a17a, 180, 760);
+      this.scene.background = new THREE.Color(0xdc9e6c);
+      this.scene.fog = new THREE.Fog(0xd8a882, 185, 760);
 
-      this.keyLight.color.setHex(0xffb46a);
-      this.keyLight.intensity = 3.2;
-      this.fillLight.color.setHex(0x6e92cc);
+      this.keyLight.color.setHex(0xffbe7d);
+      this.keyLight.intensity = 2.6;
+      this.fillLight.color.setHex(0x88ace0);
       this.fillLight.position.set(120, 48, -110);
-      this.fillLight.intensity = 0.85;
-      this.hemiLight.color.setHex(0xffc99e);
-      this.hemiLight.groundColor.setHex(0x2f3b32);
-      this.hemiLight.intensity = 0.48;
-      this.scene.environmentIntensity = 0.82;
+      this.fillLight.intensity = 1.05;
+      this.hemiLight.color.setHex(0xffd4b0);
+      this.hemiLight.groundColor.setHex(0x3f4c3f);
+      this.hemiLight.intensity = 0.68;
+      this.scene.environmentIntensity = 0.80;
 
-      this.gfx.setExposure(0.94);
-      this.gfx.setBloom(0.28, 0.96, 0.48);
+      this.gfx.setExposure(0.90);
+      this.gfx.setBloom(0.20, 1.02, 0.42);
+      this.bakeEnvironment();
+    } else if (preset === 'overcast') {
+      // Soft diffuse championship overcast sky — balanced skin readability across all tones!
+      this.keyDir.set(-0.25, 0.85, 0.45).normalize();
+      u['turbidity'].value = 10.0;
+      u['rayleigh'].value = 0.7;
+      u['mieCoefficient'].value = 0.02;
+      u['mieDirectionalG'].value = 0.55;
+      u['sunPosition'].value.copy(this.keyDir);
+
+      this.sky.visible = false;
+      this.stars.visible = false;
+      this.scene.background = new THREE.Color(0xa6b2be);
+      this.scene.fog = new THREE.Fog(0xb2bdc8, 175, 680);
+
+      this.keyLight.color.setHex(0xeef2f6);
+      this.keyLight.intensity = 1.75;
+      this.fillLight.color.setHex(0xd4dde8);
+      this.fillLight.position.set(95, 55, -80);
+      this.fillLight.intensity = 1.2;
+      this.hemiLight.color.setHex(0xdbe2ea);
+      this.hemiLight.groundColor.setHex(0x525d4c);
+      this.hemiLight.intensity = 1.05;
+      this.scene.environmentIntensity = 0.78;
+
+      this.gfx.setExposure(0.88);
+      this.gfx.setBloom(0.08, 1.15, 0.30);
       this.bakeEnvironment();
     } else {
       // Night meet under stadium floodlights

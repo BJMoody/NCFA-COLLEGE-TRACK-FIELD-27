@@ -68,6 +68,7 @@ export class Hud {
   private readonly reactionChip: HTMLElement;
   private readonly tickerEl: HTMLElement;
   private readonly replayBug: HTMLElement;
+  private readonly skipIntroChip: HTMLElement;
   private readonly touchWrap: HTMLElement;
 
   // Dirty-check caches to minimize DOM thrashing
@@ -89,6 +90,7 @@ export class Hud {
       <div class="letterbox-bar top"></div>
       <div class="letterbox-bar bottom"></div>
       <div id="hud-replay-bug" class="replay-bug hidden">INSTANT REPLAY</div>
+      <div id="hud-skip-intro" class="skip-intro-chip hidden">SKIP INTROS (SPACE / ENTER)</div>
 
       <div id="hud-score-bug" class="score-bug hidden">
         <div class="bug-meta">
@@ -210,6 +212,7 @@ export class Hud {
     this.reactionChip = this.root.querySelector('#hud-reaction')!;
     this.tickerEl = this.root.querySelector('#hud-ticker')!;
     this.replayBug = this.root.querySelector('#hud-replay-bug')!;
+    this.skipIntroChip = this.root.querySelector('#hud-skip-intro')!;
     this.touchWrap = this.root.querySelector('#hud-touch')!;
 
     this.root.querySelector('#touch-l')?.addEventListener('pointerdown', (e) => {
@@ -229,6 +232,10 @@ export class Hud {
   setLetterbox(on: boolean, replay = false): void {
     document.body.classList.toggle('letterbox-active', on);
     this.replayBug.classList.toggle('hidden', !replay);
+  }
+
+  setIntroSkipVisible(visible: boolean): void {
+    this.skipIntroChip.classList.toggle('hidden', !visible);
   }
 
   setRaceChromeVisible(visible: boolean): void {
@@ -401,6 +408,7 @@ export class Hud {
     this.lastClock = '';
     this.lastLadderHtml = '';
     this.setReaction(null);
+    this.setIntroSkipVisible(false);
     this.showBigCall('');
     this.showLowerThird(null);
     this.gradePopup.textContent = '';

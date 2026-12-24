@@ -1,6 +1,7 @@
 /**
- * Fixed-timestep simulation loop (120 Hz default) with clamped accumulator
- * and variable-rate render callback.
+ * Fixed-timestep simulation loop (60 Hz default, 6-step = 100ms catch-up budget)
+ * so simulation time tracks 1.00x real time accurately even at ~20-30 FPS and stays
+ * deterministic across 30 / 60 / 120 Hz display refresh rates.
  */
 export class Loop {
   readonly fixedDt: number;
@@ -13,8 +14,8 @@ export class Loop {
   constructor(
     private readonly onStep: (dt: number) => void,
     private readonly onRender: (frameDt: number, nowPerf: number) => void,
-    fixedHz = 120,
-    maxSteps = 5
+    fixedHz = 60,
+    maxSteps = 6
   ) {
     this.fixedDt = 1 / fixedHz;
     this.maxSteps = maxSteps;
@@ -40,7 +41,7 @@ export class Loop {
     if (!this.running) return;
     this.rafId = requestAnimationFrame(this.tick);
 
-    const frameDt = Math.min(0.05, Math.max(0, (now - this.lastPerf) / 1000));
+    const frameDt = Math.min(0.1, Math.max(0, (now - this.lastPerf) / 1000));
     this.lastPerf = now;
     this.accumulator += frameDt;
 

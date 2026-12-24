@@ -17,7 +17,7 @@ import {
   SPIKE_PALETTE,
 } from '../game/data';
 import { BREAKLINE_COURSE, FINISH_COURSE, isOnCurve, oneTurnStaggerCourse, OVAL_LAP, ovalPoint } from '../world/Track';
-import { HAIR_STYLES, HairStyleId } from '../athlete/AthleteModel';
+import { ApparelBottom, ApparelTop, BibMode, HAIR_STYLES, HairStyleId } from '../athlete/AthleteModel';
 import { AIRunner } from './AIRunner';
 import {
   computeDistanceAIControls,
@@ -27,8 +27,16 @@ import {
   DistanceState,
   DistanceStats,
   integrateDistance,
+  TacticalProfile,
   updateDistanceDrafting,
 } from './DistancePhysics';
+import {
+  createPostRaceState,
+  PostRaceState,
+  PostRaceTraits,
+  selectPostRaceReaction,
+  stepPostRace,
+} from './PostRaceBehaviour';
 import { PostureName, RecordedRunnerSample, Recorder } from './Recorder';
 import {
   clamp,
@@ -56,20 +64,25 @@ export interface RunnerEntry {
   spikeColor: number;
   hairStyle: HairStyleId;
   hairColor: number;
+  apparelTop: ApparelTop;
+  apparelBottom: ApparelBottom;
+  bibMode: BibMode;
   heightScale: number;
   buildWidth: number;
   hasHeadband: boolean;
   hasArmSleeve: boolean;
+  individualOffset: number;
   stats: SprintStats;
   state: SprintState;
   ai: AIRunner | null;
   distStats: DistanceStats;
   distState: DistanceState;
   distAi: DistanceAIConfig | null;
+  postRace: PostRaceState;
+  traits: PostRaceTraits;
   posture: PostureName;
   leanAmount: number;
   celebrateTimer: number;
-  /** World-space pose for both straight 100m and oval distance races */
   worldX: number;
   worldZ: number;
   heading: number;
@@ -77,7 +90,8 @@ export interface RunnerEntry {
 }
 
 export interface RaceResultRow {
-  place: number;
+  /** Null when athlete is DQ or DNF — NEVER fabricate rankings for unfinished runners! */
+  place: number | null;
   lane: number;
   index: number;
   isPlayer: boolean;
@@ -87,6 +101,7 @@ export interface RaceResultRow {
   officialTime: number | null;
   rawTime: number | null;
   dq: boolean;
+  dnf: boolean;
   windLegal: boolean;
   pbTag: '' | 'PB' | 'SB';
 }
@@ -99,6 +114,10 @@ export interface RaceCallbacks {
   onGreatStart?: (runner: RunnerEntry) => void;
 }
 
+const TACTICAL_PROFILES: readonly TacticalProfile[] = [
+  'frontRunner', 'evenPacer', 'tacticalKicker', 'aggressiveStarter',
+];
+
 export class Race {
   readonly event: EventMeta;
   readonly eventId: EventId;
@@ -107,6 +126,7 @@ export class Race {
   readonly seed: number;
   readonly rng: Rng;
   readonly wind: number;
+  readonly allowRareDistress: boolean;
   readonly runners: RunnerEntry[] = [];
   readonly player: RunnerEntry;
   readonly recorder = new Recorder();
@@ -126,6 +146,7 @@ export class Race {
     this.eventId = settings.eventId;
     this.event = EVENTS[this.eventId];
     this.isDistance = this.event.kind === 'distance';
+    this.allowRareDistress = settings.allowRareDistress ?? true;
     this.startCourse = this.isDistance
       ? (((FINISH_COURSE - this.event.distance) % OVAL_LAP) + OVAL_LAP) % OVAL_LAP
       : 0;
@@ -135,12 +156,7 @@ export class Race {
     this.wind = this.isDistance ? 0 : Math.round(this.rng.range(-1.5, 2.6) * 10) / 10;
 
     this.sampleScratch = Array.from({ length: NUM_LANES }, () => ({
-      x: 0,
-      phase: 0,
-      s: 0,
-      leanAmount: 0,
-      posture: 'stand' as PostureName,
-      fatigue: 0,
+      x: 0, phase: 0, s: 0, leanAmount: 0, posture: 'stand' as PostureName, fatigue: 0,
     }));
 
     const diffCfg = DIFFICULTY_TABLE[settings.difficulty as Difficulty];
@@ -150,6 +166,7 @@ export class Race {
     const lastPool = this.rng.shuffle(LAST_NAMES);
     const hairPalette = [0x14100d, 0x1f1610, 0x3a2617, 0x5d3d22, 0x8b6236];
     const hairPool = this.rng.shuffle([...HAIR_STYLES]);
+    const isFemale = settings.athleteBuild === 'female';
 
     let aiCursor = 0;
     let foundPlayer: RunnerEntry | null = null;
@@ -168,27 +185,37 @@ export class Race {
         ? { vmax: 11.35, tau: 1.25, endurance: 0.72 }
         : ai!.stats;
 
+      const profile = TACTICAL_PROFILES[(idx + seed) % TACTICAL_PROFILES.length];
       const distStats: DistanceStats = isPlayer
-        ? { baseSpeed: this.event.baseSpeed, fitness: 1.01, kickPower: 0.85 }
+        ? { baseSpeed: this.event.baseSpeed, fitness: 1.01, kickPower: 0.85, profile: 'evenPacer', arousalTrait: 0.85 }
         : {
             baseSpeed: this.event.baseSpeed,
             fitness: this.rng.range(diffCfg.distFactorMin, diffCfg.distFactorMax),
             kickPower: this.rng.range(0.55, 0.98),
+            profile,
+            arousalTrait: this.rng.range(0.65, 1.0),
           };
 
-      const isOneTurn = this.eventId === '800m';
-      const stagger = isOneTurn ? oneTurnStaggerCourse(lane) : 0;
+      const isOneTurn = this.eventId === '800m' || this.eventId === '400m';
+      const stagger = this.eventId === '400m'
+        ? oneTurnStaggerCourse(lane) * 2
+        : this.eventId === '800m'
+          ? oneTurnStaggerCourse(lane)
+          : 0;
       const breakDist = isOneTurn
-        ? Math.max(15, (((BREAKLINE_COURSE - this.startCourse) % OVAL_LAP) + OVAL_LAP) % OVAL_LAP)
+        ? this.eventId === '400m'
+          ? 400
+          : Math.max(15, (((BREAKLINE_COURSE - this.startCourse) % OVAL_LAP) + OVAL_LAP) % OVAL_LAP)
         : 15;
 
       const distAi: DistanceAIConfig | null = isPlayer
         ? null
         : {
-            targetLane: 1.08 + this.rng.range(0, 0.72),
-            earlyEffort: this.rng.range(0.7, 0.82),
-            midEffort: this.rng.range(0.74, 0.85),
-            kickDistance: this.event.distance <= 800 ? this.rng.range(180, 260) : this.rng.range(240, 380),
+            profile,
+            targetLane: this.eventId === '400m' ? lane : 1.08 + this.rng.range(0, 0.72),
+            earlyEffort: this.eventId === '400m' ? this.rng.range(0.84, 0.92) : this.rng.range(0.68, 0.78),
+            midEffort: this.eventId === '400m' ? this.rng.range(0.82, 0.90) : this.rng.range(0.72, 0.82),
+            kickDistance: this.event.distance <= 400 ? 120 : this.event.distance <= 800 ? this.rng.range(180, 260) : this.rng.range(240, 380),
             kickEffort: this.rng.range(0.92, 1.0),
           };
 
@@ -199,6 +226,7 @@ export class Race {
           : Math.round((10.05 + (11.8 - stats.vmax) * 0.85 + this.rng.range(-0.1, 0.15)) * 100) / 100;
       const estSb = Math.round((estPb + (this.isDistance ? this.rng.range(0.4, 2.5) : this.rng.range(0.0, 0.14))) * 100) / 100;
 
+      const initReadiness = this.rng.range(0.62, 0.96);
       const entry: RunnerEntry = {
         index: idx,
         lane,
@@ -210,18 +238,30 @@ export class Race {
         sb: estSb,
         skinColor: SKIN_PALETTE[this.rng.int(0, SKIN_PALETTE.length - 1)],
         spikeColor: SPIKE_PALETTE[this.rng.int(0, SPIKE_PALETTE.length - 1)],
-        hairStyle: hairPool[idx % hairPool.length],
+        hairStyle: isPlayer && settings.hairStyle && HAIR_STYLES.includes(settings.hairStyle as HairStyleId)
+          ? (settings.hairStyle as HairStyleId)
+          : hairPool[idx % hairPool.length],
         hairColor: hairPalette[this.rng.int(0, hairPalette.length - 1)],
+        apparelTop: isPlayer && settings.apparelTop ? settings.apparelTop : (isFemale && idx % 2 === 0 ? 'crop' : 'singlet'),
+        apparelBottom: isPlayer && settings.apparelBottom ? settings.apparelBottom : (idx % 3 === 0 ? 'halftights' : 'shorts'),
+        bibMode: settings.bibMode ?? 'front_rear',
         heightScale: this.isDistance ? this.rng.range(0.95, 1.03) : this.rng.range(0.97, 1.05),
         buildWidth: this.isDistance ? this.rng.range(0.91, 0.97) : this.rng.range(1.01, 1.07),
-        hasHeadband: this.rng.range(0, 1) < (this.isDistance ? 0.38 : 0.2),
-        hasArmSleeve: this.rng.range(0, 1) < (this.isDistance ? 0.14 : 0.38),
+        hasHeadband: this.rng.range(0, 1) < (this.isDistance ? 0.36 : 0.18),
+        hasArmSleeve: this.rng.range(0, 1) < (this.isDistance ? 0.12 : 0.36),
+        individualOffset: this.rng.range(0, 1),
         stats,
-        state: createSprintState(),
+        state: createSprintState(initReadiness),
         ai,
         distStats,
-        distState: createDistanceState(lane, stagger, breakDist),
+        distState: createDistanceState(lane, stagger, breakDist, initReadiness),
         distAi,
+        postRace: createPostRaceState(),
+        traits: {
+          expressiveness: this.rng.range(0.2, 0.95),
+          recoveryStyle: this.rng.pick(['upright', 'bent', 'seated'] as const),
+          social: this.rng.range(0.2, 0.95),
+        },
         posture: 'stand',
         leanAmount: 0,
         celebrateTimer: 0,
@@ -246,9 +286,8 @@ export class Race {
         r.worldX = pt.x;
         r.worldZ = pt.z;
         r.heading = pt.heading;
-        // True centripetal curve banking: lean inward proportional to v^2 * curvature / g
         r.curveBank = pt.curvature > 0
-          ? -Math.min(0.24, Math.atan((r.distState.v * r.distState.v * pt.curvature) / 9.81) * 0.75)
+          ? -Math.min(0.24, Math.atan((r.distState.v * r.distState.v * pt.curvature) / 9.81) * 0.72)
           : 0;
       } else {
         r.worldX = r.state.x;
@@ -270,13 +309,20 @@ export class Race {
     this.greatStartFired = false;
     this.recorder.reset();
     for (const r of this.runners) {
-      const isOneTurn = this.eventId === '800m';
-      const stagger = isOneTurn ? oneTurnStaggerCourse(r.lane) : 0;
+      const isOneTurn = this.eventId === '800m' || this.eventId === '400m';
+      const stagger = this.eventId === '400m'
+        ? oneTurnStaggerCourse(r.lane) * 2
+        : this.eventId === '800m'
+          ? oneTurnStaggerCourse(r.lane)
+          : 0;
       const breakDist = isOneTurn
-        ? Math.max(15, (((BREAKLINE_COURSE - this.startCourse) % OVAL_LAP) + OVAL_LAP) % OVAL_LAP)
+        ? this.eventId === '400m'
+          ? 400
+          : Math.max(15, (((BREAKLINE_COURSE - this.startCourse) % OVAL_LAP) + OVAL_LAP) % OVAL_LAP)
         : 15;
-      r.state = createSprintState();
-      r.distState = createDistanceState(r.lane, stagger, breakDist);
+      r.state = createSprintState(this.rng.range(0.62, 0.96));
+      r.distState = createDistanceState(r.lane, stagger, breakDist, this.rng.range(0.62, 0.96));
+      r.postRace = createPostRaceState();
       r.posture = 'stand';
       r.leanAmount = 0;
       r.celebrateTimer = 0;
@@ -299,7 +345,7 @@ export class Race {
     for (const r of this.runners) {
       r.ai?.reset(0);
       r.distState.started = true;
-      r.distState.v = 1.2;
+      r.distState.v = 1.4;
       r.distState.reaction = r.isPlayer ? 0.14 : this.rng.range(0.14, 0.24);
     }
     this.captureSample();
@@ -319,6 +365,28 @@ export class Race {
     return triggerLean(this.player.state);
   }
 
+  private triggerRunnerPostRace(r: RunnerEntry, fatigue: number, finishPlace: number): void {
+    if (r.postRace.stage !== 'racing') return;
+    const isPB = r.isPlayer && ((this.isDistance ? r.distState.officialTime : r.state.officialTime) ?? 9999) < (this.playerPB ?? 9999);
+    const choice = selectPostRaceReaction({
+      seed: this.seed,
+      runnerIndex: r.index,
+      lane: r.lane,
+      place: finishPlace,
+      isPB,
+      fatigue,
+      eventDistance: this.event.distance,
+      allowRareDistress: this.allowRareDistress,
+      traits: r.traits,
+    });
+    r.postRace.stage = 'run_out';
+    r.postRace.stageTime = 0;
+    r.postRace.reaction = choice.reaction;
+    r.postRace.destX = choice.destX;
+    r.postRace.destZ = choice.destZ;
+    r.postRace.reason = choice.reason;
+  }
+
   step(dt: number, cb?: RaceCallbacks, playerDistControls?: DistanceControls): void {
     this.simTime += dt;
 
@@ -330,13 +398,7 @@ export class Race {
       for (let i = 0; i < this.runners.length; i++) {
         const r = this.runners[i];
         const controls: DistanceControls = r.isPlayer
-          ? (playerDistControls ?? {
-              effortUp: false,
-              effortDown: false,
-              laneOut: false,
-              laneIn: false,
-              surge: false,
-            })
+          ? (playerDistControls ?? { effortUp: false, effortDown: false, laneOut: false, laneIn: false, surge: false })
           : computeDistanceAIControls(r.distState, r.distAi!, this.event.distance);
 
         const onCurveNow = isOnCurve(this.startCourse + r.distState.x);
@@ -345,18 +407,15 @@ export class Race {
           if (this.firstFinishTime === null) {
             this.firstFinishTime = r.distState.finishTime!;
             this.winnerIndex = r.index;
-            r.celebrateTimer = 2.6;
           }
+          const placeNow = this.runners.filter((x) => x.distState.finished && (x.distState.finishTime ?? 9999) <= (r.distState.finishTime ?? 9999)).length;
+          this.triggerRunnerPostRace(r, r.distState.accumulatedFatigue, placeNow);
           cb?.onFinish?.(r);
         }
 
         if (r.distState.finished) {
-          if (r.index === this.winnerIndex && r.celebrateTimer > 0) {
-            r.celebrateTimer -= dt;
-            r.posture = r.distState.x > this.event.distance + 4 ? 'celebrate' : 'decel';
-          } else {
-            r.posture = r.distState.v > 0.6 ? 'decel' : 'stand';
-          }
+          stepPostRace(r.postRace, r.distState.v, dt);
+          r.posture = r.distState.v > 0.7 ? 'decel' : 'stand';
         } else if (this.running) {
           r.posture = 'run';
         }
@@ -369,9 +428,7 @@ export class Race {
 
       if (this.running && this.simTime > 4 && leaderIdx >= 0 && leaderIdx !== this.lastLeaderIdx) {
         this.lastLeaderIdx = leaderIdx;
-        if (this.firstFinishTime === null) {
-          cb?.onLeaderChange?.(this.runners[leaderIdx]);
-        }
+        if (this.firstFinishTime === null) cb?.onLeaderChange?.(this.runners[leaderIdx]);
       }
 
       this.syncWorldCoords();
@@ -388,9 +445,7 @@ export class Race {
       const r = this.runners[i];
       if (r.ai && this.running) {
         const stepped = r.ai.update(r.state, this.rng, this.gunT);
-        if (stepped) {
-          cb?.onStep?.(r, null);
-        }
+        if (stepped) cb?.onStep?.(r, null);
       }
 
       const crossed = integrateSprint(r.state, r.stats, dt, this.wind);
@@ -398,8 +453,9 @@ export class Race {
         if (this.firstFinishTime === null) {
           this.firstFinishTime = r.state.finishTime!;
           this.winnerIndex = r.index;
-          r.celebrateTimer = 2.6;
         }
+        const placeNow = this.runners.filter((x) => x.state.finished && (x.state.finishTime ?? 9999) <= (r.state.finishTime ?? 9999)).length;
+        this.triggerRunnerPostRace(r, r.state.fatigue, placeNow);
         cb?.onFinish?.(r);
       }
 
@@ -410,12 +466,8 @@ export class Race {
       }
 
       if (r.state.finished) {
-        if (r.index === this.winnerIndex && r.celebrateTimer > 0) {
-          r.celebrateTimer -= dt;
-          r.posture = r.state.x > 103 ? 'celebrate' : 'decel';
-        } else {
-          r.posture = r.state.v > 0.6 ? 'decel' : 'stand';
-        }
+        stepPostRace(r.postRace, r.state.v, dt);
+        r.posture = r.state.v > 0.7 ? 'decel' : 'stand';
       } else if (this.running) {
         r.posture = r.state.started ? (r.leanAmount > 0.15 ? 'lean' : 'run') : 'set';
       }
@@ -431,19 +483,10 @@ export class Race {
 
     if (this.running && this.simTime > 1.2 && leaderIdx >= 0 && leaderIdx !== this.lastLeaderIdx) {
       this.lastLeaderIdx = leaderIdx;
-      if (this.firstFinishTime === null) {
-        cb?.onLeaderChange?.(this.runners[leaderIdx]);
-      }
+      if (this.firstFinishTime === null) cb?.onLeaderChange?.(this.runners[leaderIdx]);
     }
 
-    if (
-      this.running &&
-      !this.closeCallFired &&
-      this.firstFinishTime === null &&
-      leaderX >= 90 &&
-      secondX >= 0 &&
-      leaderX - secondX < 0.4
-    ) {
+    if (this.running && !this.closeCallFired && this.firstFinishTime === null && leaderX >= 90 && secondX >= 0 && leaderX - secondX < 0.4) {
       this.closeCallFired = true;
       cb?.onCloseFinishCall?.();
     }
@@ -486,9 +529,7 @@ export class Race {
       const sa = this.isDistance ? a.distState : a.state;
       const sb = this.isDistance ? b.distState : b.state;
       if (sa.dq !== sb.dq) return sa.dq ? 1 : -1;
-      if (sa.finished && sb.finished) {
-        return (sa.finishTime ?? 99999) - (sb.finishTime ?? 99999);
-      }
+      if (sa.finished && sb.finished) return (sa.finishTime ?? 99999) - (sb.finishTime ?? 99999);
       if (sa.finished) return -1;
       if (sb.finished) return 1;
       return sb.x - sa.x;
@@ -496,27 +537,19 @@ export class Race {
   }
 
   getPackCenterX(): number {
-    let sum = 0;
-    let count = 0;
+    let sum = 0, count = 0;
     for (const r of this.runners) {
       const s = this.isDistance ? r.distState : r.state;
-      if (!s.dq) {
-        sum += r.worldX;
-        count++;
-      }
+      if (!s.dq) { sum += r.worldX; count++; }
     }
     return count ? sum / count : 0;
   }
 
   getPackCenterZ(): number {
-    let sum = 0;
-    let count = 0;
+    let sum = 0, count = 0;
     for (const r of this.runners) {
       const s = this.isDistance ? r.distState : r.state;
-      if (!s.dq) {
-        sum += r.worldZ;
-        count++;
-      }
+      if (!s.dq) { sum += r.worldZ; count++; }
     }
     return count ? sum / count : 4.9;
   }
@@ -530,30 +563,36 @@ export class Race {
     return mx;
   }
 
+  /**
+   * Phase 10 Integrity: NEVER fabricate numerical placements (1..7) for unfinished athletes!
+   * Only athletes with a valid finishTime receive a place; DQ gets `dq: true`, unfinished gets `dnf: true` with `place: null`.
+   */
   buildResults(): RaceResultRow[] {
     const sorted = this.getRankedLive();
     const windLegal = this.isDistance || this.wind <= 2.0;
-    return sorted.map((r, i) => {
+    let nextPlace = 1;
+    return sorted.map((r) => {
       const s = this.isDistance ? r.distState : r.state;
+      const dq = Boolean(s.dq);
+      const dnf = !dq && !s.finished;
+      const place = dq || dnf ? null : nextPlace++;
       let pbTag: '' | 'PB' | 'SB' = '';
-      if (r.isPlayer && !s.dq && s.officialTime != null && windLegal) {
-        if (this.playerPB == null || s.officialTime < this.playerPB) {
-          pbTag = 'PB';
-        } else if (s.officialTime < r.sb) {
-          pbTag = 'SB';
-        }
+      if (r.isPlayer && !dq && !dnf && s.officialTime != null && windLegal) {
+        if (this.playerPB == null || s.officialTime < this.playerPB) pbTag = 'PB';
+        else if (s.officialTime < r.sb) pbTag = 'SB';
       }
       return {
-        place: i + 1,
+        place,
         lane: r.lane,
         index: r.index,
         isPlayer: r.isPlayer,
         name: r.name,
         school: r.school,
         reaction: s.reaction,
-        officialTime: s.officialTime,
-        rawTime: s.finishTime,
-        dq: s.dq,
+        officialTime: dq || dnf ? null : s.officialTime,
+        rawTime: dq || dnf ? null : s.finishTime,
+        dq,
+        dnf,
         windLegal,
         pbTag,
       };

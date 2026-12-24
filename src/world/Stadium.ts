@@ -738,9 +738,11 @@ export class Stadium {
 
     const hayGrp = this.venueGroups.get('hayward');
     if (hayGrp && hayBay) {
+      for (const ch of [...hayGrp.children]) {
+        if (!this.hayTowerFallback.includes(ch)) ch.visible = false;
+      }
       for (let x = standStartX + 5; x < standStartX + standLen; x += 10) {
         const b = hayBay.clone(true);
-        // Rotate PI so rear columns stand at back wall (z=+37.5) and canopy cantilevers forward toward the track!
         b.position.set(x, 0, 25.0);
         b.rotation.y = Math.PI;
         addShadows(b);
@@ -773,6 +775,7 @@ export class Stadium {
 
     const sanGrp = this.venueGroups.get('sanford');
     if (sanGrp && sanBay) {
+      for (const ch of [...sanGrp.children]) ch.visible = false;
       for (let x = standStartX + 5; x < standStartX + standLen; x += 10) {
         const b = sanBay.clone(true);
         b.position.set(x, 0, 26.5);
@@ -784,6 +787,9 @@ export class Stadium {
 
     const ausGrp = this.venueGroups.get('austin');
     if (ausGrp && ausBay) {
+      for (const ch of [...ausGrp.children]) {
+        if (!this.ausTowerFallback.includes(ch)) ch.visible = false;
+      }
       for (let x = standStartX + 5; x < standStartX + standLen; x += 10) {
         const b = ausBay.clone(true);
         b.position.set(x, 0, 26.0);
@@ -792,6 +798,28 @@ export class Stadium {
         ausGrp.add(b);
       }
     }
+
+    // Finish-area recovery water station & towel table (Phase 18)
+    const station = new THREE.Group();
+    station.position.set(112, 0, -4.2);
+    const tblMat = new THREE.MeshStandardMaterial({ color: 0xf0f2f4, roughness: 0.65 });
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x262c34, metalness: 0.7, roughness: 0.4 });
+    const top = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.08, 0.85), tblMat);
+    top.position.y = 0.78;
+    top.castShadow = true;
+    station.add(top);
+    for (const [lx, lz] of [[-1.1, -0.32], [1.1, -0.32], [-1.1, 0.32], [1.1, 0.32]]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.78, 0.06), legMat);
+      leg.position.set(lx, 0.39, lz);
+      station.add(leg);
+    }
+    const cooler = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.56, 12), new THREE.MeshStandardMaterial({ color: 0xe65100, roughness: 0.45 }));
+    cooler.position.set(-0.75, 1.1, 0);
+    station.add(cooler);
+    const towel = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.36), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.92 }));
+    towel.position.set(0.55, 0.89, 0);
+    station.add(towel);
+    this.group.add(station);
     if (ausGrp && ausTower) {
       for (const f of this.ausTowerFallback) f.visible = false;
       ausTower.position.set(135, 0, -100);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LANE_WIDTH, NUM_LANES, laneCenterZ } from '../game/data';
 
 export const TRACK_WIDTH = LANE_WIDTH * NUM_LANES; // 9.76 m
@@ -90,10 +91,10 @@ function rectStrip(x0: number, x1: number, z0: number, z1: number, y: number): T
     x0, y, z1,
   ]);
   const uvs = new Float32Array([
-    x0 / 2, z0 / 2,
-    x1 / 2, z0 / 2,
-    x1 / 2, z1 / 2,
-    x0 / 2, z1 / 2,
+    x0 / 1.15, z0 / 1.15,
+    x1 / 1.15, z0 / 1.15,
+    x1 / 1.15, z1 / 1.15,
+    x0 / 1.15, z1 / 1.15,
   ]);
   const indices = [0, 2, 1, 0, 3, 2];
   const geo = new THREE.BufferGeometry();
@@ -129,7 +130,7 @@ function arcStrip(
     const ox = cx + rOuter * ca;
     const oz = cz + rOuter * sa;
     positions.push(ix, y, iz, ox, y, oz);
-    uvs.push(ix / 2, iz / 2, ox / 2, oz / 2);
+    uvs.push(ix / 1.15, iz / 1.15, ox / 1.15, oz / 1.15);
     if (i < segs) {
       const k = i * 2;
       indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
@@ -192,10 +193,10 @@ export class Track {
       color: 0xb2402f, // Venue-tinted neutral-calibrated Mondo WS rubber
       map: albedoMap,
       normalMap,
-      normalScale: new THREE.Vector2(0.85, 0.85),
+      normalScale: new THREE.Vector2(0.56, 0.56),
       roughnessMap: roughMap,
       aoMap,
-      aoMapIntensity: 0.65,
+      aoMapIntensity: 0.55,
       roughness: 1.0,
       metalness: 0.04,
       side: THREE.DoubleSide,
@@ -430,23 +431,47 @@ export class Track {
     ground.receiveShadow = true;
     this.group.add(ground);
 
-    // 9. Distant ring of conifer trees (afternoon mode)
+    // 9. Distant ring of organic multi-tier foliage trees (NO conical primitives!)
     const treeCount = 110;
-    const treeGeo = new THREE.ConeGeometry(4.5, 18, 7);
-    const treeMat = new THREE.MeshStandardMaterial({ color: 0x1e4228, roughness: 0.92 });
-    this.trees = new THREE.InstancedMesh(treeGeo, treeMat, treeCount);
+    const crownA = new THREE.IcosahedronGeometry(3.8, 1);
+    crownA.scale(1.15, 0.92, 1.05);
+    crownA.translate(0, 9.5, 0);
+    const crownB = new THREE.IcosahedronGeometry(3.1, 1);
+    crownB.scale(1.0, 0.95, 1.1);
+    crownB.translate(2.1, 7.6, 1.4);
+    const crownC = new THREE.IcosahedronGeometry(2.9, 1);
+    crownC.translate(-1.9, 7.9, -1.2);
+    const canopyGeo = mergeGeometries([crownA, crownB, crownC], false)!;
+    crownA.dispose();
+    crownB.dispose();
+    crownC.dispose();
+
+    const treeMat = new THREE.MeshStandardMaterial({ color: 0x264b2c, roughness: 0.94 });
+    this.trees = new THREE.InstancedMesh(canopyGeo, treeMat, treeCount);
+    const trunkGeo = new THREE.CylinderGeometry(0.42, 0.72, 7.5, 6);
+    trunkGeo.translate(0, 3.75, 0);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x453528, roughness: 0.96 });
+    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+
     const dummy = new THREE.Object3D();
+    const treeColor = new THREE.Color();
     for (let i = 0; i < treeCount; i++) {
       const a = (i / treeCount) * Math.PI * 2;
-      const dist = 260 + ((i * 73) % 140);
-      const scale = 0.8 + ((i * 29) % 10) * 0.08;
-      dummy.position.set(55 + Math.cos(a) * dist, 9 * scale - 0.5, -36 + Math.sin(a) * dist);
-      dummy.scale.set(scale, scale, scale);
-      dummy.rotation.y = a;
+      const dist = 250 + ((i * 73) % 140);
+      const scale = 0.85 + ((i * 29) % 10) * 0.1;
+      dummy.position.set(55 + Math.cos(a) * dist, -0.2, -36 + Math.sin(a) * dist);
+      dummy.scale.set(scale, scale * (0.9 + (i % 4) * 0.08), scale);
+      dummy.rotation.y = (i * 1.7) % (Math.PI * 2);
       dummy.updateMatrix();
       this.trees.setMatrixAt(i, dummy.matrix);
+      trunks.setMatrixAt(i, dummy.matrix);
+      treeColor.setHex(i % 3 === 0 ? 0x24482a : i % 3 === 1 ? 0x2d5832 : 0x1f3f26);
+      this.trees.setColorAt(i, treeColor);
     }
     this.trees.instanceMatrix.needsUpdate = true;
+    if (this.trees.instanceColor) this.trees.instanceColor.needsUpdate = true;
+    trunks.instanceMatrix.needsUpdate = true;
+    this.group.add(trunks);
     this.group.add(this.trees);
 
     // 10. Load modular AAA GLB track & field props asynchronously

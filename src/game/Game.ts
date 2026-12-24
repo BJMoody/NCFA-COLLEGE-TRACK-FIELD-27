@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { AthleteModel, preloadAllSpikes, preloadAthleteGLB } from '../athlete/AthleteModel';
-import { ProceduralGait } from '../athlete/ProceduralGait';
+import { ProceduralGait, RunningStyle } from '../athlete/ProceduralGait';
 import { DISTANCE_SPIKE_IDS, SPRINT_SPIKE_IDS, SpikeModelId } from '../athlete/SpikeTextures';
 import { Announcer } from '../audio/Announcer';
 import { AudioEngine } from '../audio/AudioEngine';
@@ -15,7 +15,7 @@ import { createRaceStateMachine, RacePhase } from '../sim/RaceStateMachine';
 import { RecordedRunnerSample, PostureName } from '../sim/Recorder';
 import { clamp, Foot, stepPeriod } from '../sim/SprintPhysics';
 import { Hud } from '../ui/Hud';
-import { PhotoFinishLabel, Screens } from '../ui/Screens';
+import { PhotoFinishLabel, PhotoFinishMeta, Screens } from '../ui/Screens';
 import { Crowd } from '../world/Crowd';
 import { FinishTape } from '../world/FinishTape';
 import { Stadium } from '../world/Stadium';
@@ -62,6 +62,14 @@ function savePB(eventId: EventId, t: number): void {
   }
 }
 
+function eventRunningStyle(eventId: EventId): RunningStyle {
+  if (eventId === '100m') return 'sprint';
+  if (eventId === '400m') return 'long_sprint';
+  if (eventId === '800m') return '800m';
+  if (eventId === '5000m') return '5000m';
+  return '1500m';
+}
+
 export class Game {
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
@@ -101,18 +109,28 @@ export class Game {
   private falseStartCooldown = 0;
   private lastFalseStartMsg = '';
   private introIndex = 0;
-  private introBusy = false;
+  private introTimer = 0;
+  private startGuardTimer = 0;
   private bellRang = false;
   private finishTapeSnapped = false;
 
-  // Replay / Photo-finish state
+  // Title 3D Athlete & Gear preview state
+  private gearPreviewOpen = false;
+  private gearYawOffset = 0.25;
+  private gearDragging = false;
+  private gearLastX = 0;
+  private readonly postRacePos = new Map<number, { x: number; z: number }>();
+
+  // Replay / Photo-finish state (Phase 11 interactive — NO auto-dismiss!)
   private replayActive = false;
+  private replayPlaying = false;
+  private replaySpeed = 0.25;
   private replayT = 0;
   private replayStartT = 0;
   private replayFreezeT = 0;
   private replayEndT = 0;
   private replayFrozen = false;
-  private pfHoldTimer = 0;
+  private replaySlitCanvas: HTMLCanvasElement | null = null;
   private readonly replaySamples: RecordedRunnerSample[];
   private readonly projVec = new THREE.Vector3();
 
@@ -172,8 +190,50 @@ export class Game {
       () => this.startNewRace({ ...this.settings }),
       () => this.quitToTitle(),
       (preset) => this.applyLighting(preset),
-      (venueId) => this.applyVenue(venueId)
+      (venueId) => this.applyVenue(venueId),
+      (open, previewDraft) => this.handleGearPreviewChange(open, previewDraft),
+      (nextQuality) => {
+        this.settings.qualityTier = nextQuality;
+        saveSettings(this.settings);
+      },
+      {
+        onTogglePlay: () => {
+          this.replayPlaying = !this.replayPlaying;
+          this.replayFrozen = !this.replayPlaying;
+          this.syncPhotoFinishUI();
+        },
+        onSetSpeed: (spd) => {
+          this.replaySpeed = spd;
+          this.syncPhotoFinishUI();
+        },
+        onScrub: (norm) => {
+          this.replayT = this.replayStartT + norm * Math.max(0.01, this.replayEndT - this.replayStartT);
+          this.replayPlaying = false;
+          this.replayFrozen = true;
+          this.syncPhotoFinishUI();
+        },
+        onContinueResults: () => {
+          this.fsm.transition('RESULTS');
+        },
+      }
     );
+
+    const canvasEl = this.gfx.renderer.domElement;
+    canvasEl.addEventListener('pointerdown', (e) => {
+      if (this.fsm.current === 'TITLE' && this.gearPreviewOpen) {
+        this.gearDragging = true;
+        this.gearLastX = e.clientX;
+      }
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!this.gearDragging) return;
+      const dx = e.clientX - this.gearLastX;
+      this.gearLastX = e.clientX;
+      this.gearYawOffset -= dx * 0.01;
+    });
+    window.addEventListener('pointerup', () => {
+      this.gearDragging = false;
+    });
 
     this.applyVenue(this.settings.venueId ?? 'hayward');
     this.applyLighting(this.settings.lighting);
@@ -186,8 +246,10 @@ export class Game {
         enter: () => {
           this.paused = false;
           this.replayActive = false;
+          this.postRacePos.clear();
           this.screens.showTitle();
           this.hud.setLetterbox(false);
+          this.hud.setIntroSkipVisible(false);
           this.hud.setRaceChromeVisible(false);
           this.hud.setRhythmVisible(false);
           this.hud.setDistanceHudVisible(false);
@@ -227,21 +289,36 @@ export class Game {
       ATHLETE_INTROS: {
         enter: () => {
           this.introIndex = 0;
-          this.introBusy = false;
+          this.introTimer = 0;
+          this.hud.setIntroSkipVisible(true);
           this.showIntroLane(0);
         },
-        update: () => {
-          // Advances strictly via async Promise inside showIntroLane() so announcer is NEVER cut off!
+        update: (dt) => {
+          // Phase 9: Authoritative clock advances introductions regardless of TTS availability!
+          this.introTimer += dt;
+          if (this.introTimer >= 2.65) {
+            this.introTimer = 0;
+            this.introIndex++;
+            if (this.introIndex >= NUM_LANES) {
+              this.hud.showLowerThird(null);
+              this.fsm.transition('ON_YOUR_MARKS');
+            } else {
+              this.showIntroLane(this.introIndex);
+            }
+          }
         },
         exit: () => {
           this.announcer.cancel();
+          this.hud.setIntroSkipVisible(false);
           this.hud.showLowerThird(null);
         },
       },
       ON_YOUR_MARKS: {
         enter: () => {
           this.input.clear();
+          this.startGuardTimer = 0.25;
           this.hud.setLetterbox(false);
+          this.hud.setIntroSkipVisible(false);
           this.hud.setRaceChromeVisible(true);
           this.hud.setRhythmVisible(false);
           if (this.race.isDistance) {
@@ -255,7 +332,8 @@ export class Game {
           this.audio.setExcitement(0.05);
           this.announcer.starterMarks(this.race.isDistance);
         },
-        update: (_dt, t) => {
+        update: (dt, t) => {
+          if (this.startGuardTimer > 0) this.startGuardTimer = Math.max(0, this.startGuardTimer - dt);
           if (this.race.isDistance) {
             if (t >= this.setHoldDuration) this.fsm.transition('GUN');
           } else {
@@ -265,6 +343,8 @@ export class Game {
       },
       SET: {
         enter: () => {
+          this.input.clear();
+          this.startGuardTimer = 0.15;
           this.setHoldDuration = this.race.rng.range(1.3, 2.2);
           this.race.setAllPosture('set');
           this.hud.showBigCall('SET', 'Wait for the gun');
@@ -272,7 +352,8 @@ export class Game {
           this.audio.setExcitement(0.04);
           this.announcer.starterSet();
         },
-        update: (_dt, t) => {
+        update: (dt, t) => {
+          if (this.startGuardTimer > 0) this.startGuardTimer = Math.max(0, this.startGuardTimer - dt);
           if (t >= this.setHoldDuration) this.fsm.transition('GUN');
         },
       },
@@ -343,15 +424,16 @@ export class Game {
           this.hud.setRhythmVisible(false);
           this.hud.showBigCall('');
           const results = this.race.buildResults();
+          const finishedRows = results.filter((r) => !r.dq && !r.dnf && r.officialTime != null);
           const top2Gap =
-            results.length >= 2 && results[0].officialTime != null && results[1].officialTime != null
-              ? Math.abs(results[1].officialTime - results[0].officialTime)
+            finishedRows.length >= 2
+              ? Math.abs(finishedRows[1].officialTime! - finishedRows[0].officialTime!)
               : 1;
-          const playerInTop3 = results.slice(0, 3).some((r) => r.isPlayer);
+          const playerInTop3 = finishedRows.slice(0, 3).some((r) => r.isPlayer);
           const shouldReplay =
             this.race.firstFinishTime !== null &&
             this.race.recorder.frameCount > 10 &&
-            (top2Gap <= 0.03 || playerInTop3);
+            (top2Gap <= 0.15 || playerInTop3);
 
           if (!shouldReplay) {
             this.fsm.transition('RESULTS');
@@ -359,37 +441,35 @@ export class Game {
           }
 
           this.replayActive = true;
+          this.replayPlaying = true;
           this.replayFrozen = false;
-          this.pfHoldTimer = 0;
+          this.replaySpeed = 0.25;
           const winT = this.race.firstFinishTime!;
-          const thirdT = results[2]?.rawTime ?? winT + 0.18;
-          this.replayStartT = Math.max(0, winT - 1.2);
+          const thirdT = finishedRows[2]?.rawTime ?? winT + 0.25;
+          this.replayStartT = Math.max(0, winT - 1.0);
           this.replayFreezeT = winT;
-          this.replayEndT = Math.min(this.race.simTime, thirdT + 0.2);
+          this.replayEndT = Math.min(this.race.simTime, Math.max(winT + 0.35, thirdT + 0.2));
           this.replayT = this.replayStartT;
+          this.replaySlitCanvas = this.buildSlitScanCanvas(winT);
           this.hud.setLetterbox(true, true);
-          this.hud.showCommentary('Instant Replay • Official Photo Finish');
+          this.hud.showCommentary('Photo Finish Replay — Scrub or press Official Results when ready');
           this.crowd.setExcitement(0.85);
           this.audio.setExcitement(0.85);
+          this.syncPhotoFinishUI();
         },
         update: (dt) => {
-          if (!this.replayActive) return;
-          if (!this.replayFrozen) {
-            this.replayT += dt * 0.25;
-            if (this.replayT >= this.replayFreezeT) {
-              this.replayT = this.replayFreezeT;
-              this.replayFrozen = true;
-              this.pfHoldTimer = 0;
-            }
-          } else {
-            this.pfHoldTimer += dt;
-            if (this.pfHoldTimer >= 2.5) {
-              this.fsm.transition('RESULTS');
-            }
+          if (!this.replayActive || !this.replayPlaying) return;
+          this.replayT += dt * this.replaySpeed;
+          if (this.replayT >= this.replayEndT) {
+            this.replayT = this.replayFreezeT;
+            this.replayPlaying = false;
+            this.replayFrozen = true;
           }
+          this.syncPhotoFinishUI();
         },
         exit: () => {
           this.replayActive = false;
+          this.replayPlaying = false;
           this.hud.setLetterbox(false, false);
           this.screens.showPhotoFinish(null, []);
         },
@@ -411,7 +491,7 @@ export class Game {
           this.audio.triggerApplause(3.2);
           if (rows[0] && rows[0].officialTime != null && !rows[0].dq) {
             const pRow = rows.find((x) => x.isPlayer);
-            const place = pRow ? pRow.place : 1;
+            const place = pRow?.place ?? 8;
             const isPR = Boolean(pRow && pRow.pbTag === 'PB');
             this.announcer.finishWinner(place, isPR);
           }
@@ -453,11 +533,12 @@ export class Game {
     });
 
     window.addEventListener('resize', this.onResize);
+    // Phase 19: Fixed 60 Hz sim clock with max 6 catch-up steps (100ms budget) prevents slow-motion clocks at lower FPS
     this.loop = new Loop(
       (dt) => this.step(dt),
       (frameDt) => this.render(frameDt),
-      120,
-      5
+      60,
+      6
     );
     this.loop.start();
     void this.initAssets();
@@ -520,6 +601,7 @@ export class Game {
       ? DISTANCE_SPIKE_IDS
       : SPRINT_SPIKE_IDS;
 
+    const style = eventRunningStyle(this.race.eventId);
     for (const r of this.race.runners) {
       const spikeModel: SpikeModelId = r.isPlayer
         ? this.settings.spikeModel
@@ -532,12 +614,17 @@ export class Game {
           spikeColor: r.spikeColor,
           spikeModel,
           bibNumber: 101 + r.lane + (r.isPlayer ? 0 : r.index * 7),
+          laneNumber: r.lane,
+          bibMode: r.bibMode,
+          apparelTop: r.apparelTop,
+          apparelBottom: r.apparelBottom,
           hairStyle: r.hairStyle,
           hairColor: r.hairColor,
           heightScale: r.heightScale,
           buildWidth: r.buildWidth,
           hasHeadband: r.hasHeadband,
           hasArmSleeve: r.hasArmSleeve,
+          physique: this.race.isDistance && this.race.eventId !== '400m' ? 'distance' : 'sprint',
           initialLod: r.isPlayer ? 0 : 1,
         },
         tpl
@@ -548,13 +635,14 @@ export class Game {
       const gait = new ProceduralGait(model);
       gait.snap({
         posture: 'stand',
-        style: this.race.isDistance ? 'distance' : 'sprint',
+        style,
         phase: 0,
         s: 0,
         xDist: 0,
         leanAmount: 0,
         fatigue: 0,
         time: 0,
+        individualOffset: r.individualOffset,
       });
       this.athleteModels.push(model);
       this.gaits.push(gait);
@@ -616,10 +704,117 @@ export class Game {
     this.screens.setPaused(p);
   }
 
+  private async handleGearPreviewChange(open: boolean, previewDraft?: GameSettings): Promise<void> {
+    this.gearPreviewOpen = open;
+    if (!previewDraft) return;
+    const buildChanged = previewDraft.athleteBuild !== this.settings.athleteBuild;
+    this.settings = { ...this.settings, ...previewDraft };
+    saveSettings(this.settings);
+    if (buildChanged) {
+      const [lod0, lod1] = await Promise.all([
+        preloadAthleteGLB(this.settings.athleteBuild, 0),
+        preloadAthleteGLB(this.settings.athleteBuild, 1),
+      ]);
+      this.glbTemplate = lod0;
+      this.glbTemplateLod1 = lod1 ?? lod0;
+    }
+    this.race = new Race(this.settings, this.seedCounter, this.playerPB);
+    this.race.setAllPosture('stand');
+    this.spawnAthletes();
+  }
+
+  private buildSlitScanCanvas(winT: number): HTMLCanvasElement {
+    const w = 360;
+    const h = 112;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#070b11';
+    ctx.fillRect(0, 0, w, h);
+
+    const tStart = winT - 0.35;
+    const tSpan = 0.85;
+    const rowH = h / NUM_LANES;
+    const finishDist = this.race.event.distance;
+    const scratch: RecordedRunnerSample[] = Array.from({ length: NUM_LANES }, () => ({
+      x: 0,
+      phase: 0,
+      s: 0,
+      leanAmount: 0,
+      posture: 'run' as PostureName,
+      fatigue: 0,
+    }));
+
+    // Lane dividers
+    for (let l = 0; l < NUM_LANES; l++) {
+      ctx.fillStyle = l % 2 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(255,255,255,0.06)';
+      ctx.fillRect(0, l * rowH, w, rowH - 1);
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      ctx.font = 'bold 9px ui-monospace, monospace';
+      ctx.fillText(`L${l + 1}`, 4, l * rowH + rowH * 0.72);
+    }
+
+    // Slit-scan torso crossing trace across recorded 60Hz snapshots
+    for (let px = 0; px < w; px++) {
+      const sampleT = tStart + (px / w) * tSpan;
+      if (!this.race.recorder.sample(sampleT, scratch)) continue;
+      for (let i = 0; i < this.race.runners.length; i++) {
+        const r = this.race.runners[i];
+        const s = scratch[i];
+        const torsoX = s.x + s.leanAmount * 0.14;
+        const delta = torsoX - finishDist;
+        if (Math.abs(delta) < 0.28) {
+          const y = (r.lane - 1) * rowH;
+          const intensity = 1 - Math.abs(delta) / 0.28;
+          ctx.fillStyle = r.school.primary;
+          ctx.globalAlpha = Math.min(1, 0.35 + intensity * 0.75);
+          ctx.fillRect(px, y + 2, 2, rowH - 4);
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // Red official finish trigger plane (at winning timestamp)
+    const winPx = Math.round(((winT - tStart) / tSpan) * w);
+    ctx.fillStyle = '#ff3b3b';
+    ctx.fillRect(winPx, 0, 2, h);
+    ctx.fillStyle = '#f2c318';
+    ctx.font = 'bold 9px ui-monospace, monospace';
+    ctx.fillText('SIMULATED LINE-SCAN (TORSO PLANE)', Math.max(24, winPx - 80), 10);
+    return c;
+  }
+
+  private syncPhotoFinishUI(): void {
+    if (this.fsm.current !== 'PHOTO_FINISH' || !this.replayActive) return;
+    this.projVec.set(100, 0.5, 5).project(this.camera);
+    const lineX = (this.projVec.x * 0.5 + 0.5) * window.innerWidth;
+    const results = this.race.buildResults();
+    const labels: PhotoFinishLabel[] = results.slice(0, 5).map((row) => {
+      this.projVec.set(100.1, 1.05, laneCenterZ(row.lane)).project(this.camera);
+      const rankTxt = row.dq ? 'DQ' : row.dnf ? 'DNF' : `${row.place}.`;
+      const timeTxt = row.officialTime != null ? formatRaceTime(row.officialTime, this.race.isDistance) : '--';
+      return {
+        screenX: lineX,
+        screenY: (-this.projVec.y * 0.5 + 0.5) * window.innerHeight,
+        text: `${rankTxt} ${row.school.abbr} ${timeTxt}`,
+        color: row.school.primary,
+      };
+    });
+    const span = Math.max(0.01, this.replayEndT - this.replayStartT);
+    const meta: PhotoFinishMeta = {
+      playing: this.replayPlaying,
+      speed: this.replaySpeed,
+      progress: clamp((this.replayT - this.replayStartT) / span, 0, 1),
+      timeSec: this.replayT,
+      slitCanvas: this.replaySlitCanvas,
+    };
+    this.screens.showPhotoFinish(lineX, labels, meta);
+  }
+
   private showIntroLane(idx: number): void {
     const r = this.race.runners[idx];
-    if (!r || this.introBusy) return;
-    this.introBusy = true;
+    if (!r) return;
     this.audio.triggerApplause(0.9);
     this.hud.showLowerThird({
       name: r.name,
@@ -629,18 +824,8 @@ export class Game {
       sb: r.sb,
       lane: r.lane,
     });
-    const myIdx = idx;
-    void this.announcer.introAthlete(r.lane, r.name, r.school.name).then(() => {
-      this.introBusy = false;
-      if (this.fsm.current !== 'ATHLETE_INTROS' || this.introIndex !== myIdx) return;
-      this.introIndex++;
-      if (this.introIndex >= NUM_LANES) {
-        this.hud.showLowerThird(null);
-        this.fsm.transition('ON_YOUR_MARKS');
-      } else {
-        this.showIntroLane(this.introIndex);
-      }
-    });
+    // Fire-and-forget narration so audio delays/failures NEVER freeze intros (Phase 9)
+    void this.announcer.introAthlete(r.lane, r.name, r.school.name).catch(() => {});
   }
 
   private handleImmediateInput(ev: InputEvent): void {
@@ -652,7 +837,13 @@ export class Game {
     }
     if (ev.action === 'camera') {
       const mode = this.camDirector.toggleMode();
-      this.hud.showCommentary(mode === 'chase' ? 'Camera: Player Chase' : 'Camera: TV Broadcast');
+      const label =
+        mode === 'chase'
+          ? 'Camera: Player Chase'
+          : mode === 'tactical'
+            ? 'Camera: Elevated Tactical'
+            : 'Camera: TV Broadcast';
+      this.hud.showCommentary(label);
       return;
     }
     if (ev.action === 'pause') {
@@ -663,7 +854,7 @@ export class Game {
     }
     if (this.paused) return;
 
-    if (ev.action === 'confirm') {
+    if (ev.action === 'confirm' || (ev.action === 'lean' && this.fsm.current === 'ATHLETE_INTROS')) {
       if (this.fsm.current === 'INTRO_FLYOVER') {
         this.fsm.transition('ATHLETE_INTROS');
       } else if (this.fsm.current === 'ATHLETE_INTROS') {
@@ -687,9 +878,10 @@ export class Game {
       this.hud.showCommentary(`Simulation speed: ${this.simSpeed}×`);
       return;
     }
-    // Detect false start during ON_YOUR_MARKS or SET (sprint events only)
+    // Phase 10: Guard prevents residual menu/skip presses from causing accidental false starts
     if (
       !this.race.isDistance &&
+      this.startGuardTimer <= 0 &&
       (ev.action === 'stepL' || ev.action === 'stepR') &&
       (this.fsm.current === 'ON_YOUR_MARKS' || this.fsm.current === 'SET')
     ) {
@@ -755,6 +947,7 @@ export class Game {
     }
 
     // Update athlete transforms, wind cloth/hair shader, reactive inertia & track particles
+    const style = eventRunningStyle(this.race.eventId);
     if (this.replayActive && this.race.recorder.sample(this.replayT, this.replaySamples)) {
       for (let i = 0; i < this.race.runners.length; i++) {
         const s = this.replaySamples[i];
@@ -765,22 +958,36 @@ export class Game {
         model.setWind(this.elapsed, Math.abs(this.race.wind) + s.s * 7.5, s.phase, s.s);
         gait.update(frameDt, {
           posture: s.posture,
+          style,
           phase: s.phase,
           s: s.s,
           xDist: s.x,
           leanAmount: s.leanAmount,
           fatigue: s.fatigue,
           time: this.elapsed,
+          individualOffset: this.race.runners[i].individualOffset,
         });
       }
     } else {
-      const style = this.race.isDistance ? 'distance' : 'sprint';
       for (let i = 0; i < this.race.runners.length; i++) {
         const r = this.race.runners[i];
         const model = this.athleteModels[i];
         const gait = this.gaits[i];
         if (!model || !gait) continue;
-        model.root.position.set(r.worldX, 0, r.worldZ);
+
+        let drawX = r.worldX;
+        let drawZ = r.worldZ;
+        if (r.postRace.stage === 'walk_off' || r.postRace.stage === 'recover') {
+          const prev = this.postRacePos.get(r.index) ?? { x: r.worldX, z: r.worldZ };
+          const rate = r.postRace.stage === 'walk_off' ? 0.85 : 0.35;
+          const alpha = 1 - Math.exp(-frameDt * rate);
+          prev.x += (r.postRace.destX - prev.x) * alpha;
+          prev.z += (r.postRace.destZ - prev.z) * alpha;
+          this.postRacePos.set(r.index, prev);
+          drawX = prev.x;
+          drawZ = prev.z;
+        }
+        model.root.position.set(drawX, 0, drawZ);
         model.setWorldHeading(r.heading, r.curveBank);
         model.updateLOD(this.camera.position.distanceTo(model.root.position));
         const speedMs = this.race.isDistance ? r.distState.v : r.state.v;
@@ -795,9 +1002,15 @@ export class Game {
           r.posture === 'run' || r.posture === 'lean' || r.posture === 'decel' ? speedNorm : 0
         );
 
-        if (isRaceActive && speedMs > 4.2 && Math.random() < (r.isPlayer ? 0.55 : 0.25)) {
-          this.trackParticles.emit(r.worldX, r.worldZ, r.heading, Math.min(1.5, speedMs / 8));
+        // Phase 19: Subtle sprint push-off specks only (no smoky distance clouds!)
+        if (!this.race.isDistance && isRaceActive && speedMs > 5.0 && Math.random() < (r.isPlayer ? 0.25 : 0.14)) {
+          this.trackParticles.emit(drawX, drawZ, r.heading, Math.min(1.0, speedMs / 10.5));
         }
+
+        const reaction =
+          r.postRace.stage === 'react' || r.postRace.stage === 'recover'
+            ? r.postRace.reaction
+            : 'none';
 
         if (this.race.isDistance) {
           gait.update(frameDt, {
@@ -809,6 +1022,8 @@ export class Game {
             leanAmount: 0,
             fatigue: r.distState.fatigue,
             time: this.elapsed,
+            reaction,
+            individualOffset: r.individualOffset,
           });
         } else {
           gait.update(frameDt, {
@@ -822,6 +1037,8 @@ export class Game {
             time: this.elapsed,
             accel: r.state.accel,
             stumbleTimer: r.state.stumbleTimer,
+            reaction,
+            individualOffset: r.individualOffset,
           });
         }
       }
@@ -861,6 +1078,8 @@ export class Game {
       winnerLane: winner.lane,
       introLane: (this.introIndex % NUM_LANES) + 1,
       distanceRemaining: this.race.event.distance - this.race.getLeaderX(),
+      gearPreview: this.gearPreviewOpen,
+      gearYawOffset: this.gearYawOffset,
     });
 
     // Update live HUD
@@ -920,21 +1139,9 @@ export class Game {
       );
     }
 
-    // Photo finish frozen line overlay
+    // Photo finish frozen line overlay is synced directly via syncPhotoFinishUI() (no auto-dismiss)
     if (this.fsm.current === 'PHOTO_FINISH' && this.replayFrozen) {
-      this.projVec.set(100, 0.5, 5).project(this.camera);
-      const lineX = (this.projVec.x * 0.5 + 0.5) * window.innerWidth;
-      const results = this.race.buildResults();
-      const labels: PhotoFinishLabel[] = results.slice(0, 4).map((row) => {
-        this.projVec.set(100.1, 1.05, laneCenterZ(row.lane)).project(this.camera);
-        return {
-          screenX: lineX,
-          screenY: (-this.projVec.y * 0.5 + 0.5) * window.innerHeight,
-          text: `${row.place}. ${row.school.abbr} ${row.officialTime?.toFixed(2) ?? '--'}`,
-          color: row.school.primary,
-        };
-      });
-      this.screens.showPhotoFinish(lineX, labels);
+      this.syncPhotoFinishUI();
     }
 
     // Update stadium digital clock & jumbotron at 10 Hz

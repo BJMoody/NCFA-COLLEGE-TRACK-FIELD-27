@@ -56,9 +56,9 @@ export function resolveQualityTier(): QualityTier {
 }
 
 export function getQualityConfig(tier: QualityTier): QualityConfig {
-  if (tier === 'low') return { tier, shadowSize: 1024, bloom: false, crowdCount: 800 };
-  if (tier === 'medium') return { tier, shadowSize: 2048, bloom: true, crowdCount: 1500 };
-  return { tier, shadowSize: 4096, bloom: true, crowdCount: 2500 };
+  if (tier === 'low') return { tier, shadowSize: 1024, bloom: false, crowdCount: 650 };
+  if (tier === 'medium') return { tier, shadowSize: 1024, bloom: true, crowdCount: 1100 };
+  return { tier, shadowSize: 2048, bloom: true, crowdCount: 1800 };
 }
 
 export class Renderer {
@@ -94,7 +94,7 @@ export class Renderer {
     const h = window.innerHeight;
     const rt = new THREE.WebGLRenderTarget(w, h, {
       type: THREE.HalfFloatType,
-      samples: this.quality.tier === 'high' ? 4 : 0,
+      samples: this.quality.tier === 'high' ? 2 : 0,
     });
     const composer = new EffectComposer(this.renderer, rt);
     composer.addPass(new RenderPass(scene, camera));

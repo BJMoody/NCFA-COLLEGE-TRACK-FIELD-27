@@ -58,7 +58,7 @@ export const SPIKE_PALETTE = [
   0xffffff,
 ] as const;
 
-export type EventId = '100m' | '800m' | '1500m' | '5000m';
+export type EventId = '100m' | '400m' | '800m' | '1500m' | '5000m';
 
 export interface EventMeta {
   id: EventId;
@@ -83,6 +83,17 @@ export const EVENTS: Record<EventId, EventMeta> = {
     baseSpeed: 10.0,
     pbKey: 'ncfa-next:pb100',
     defaultPB: 10.38,
+  },
+  '400m': {
+    id: '400m',
+    label: '400m Dash',
+    shortLabel: "MEN'S 400M • FINAL",
+    distance: 400,
+    kind: 'distance',
+    laps: 1,
+    baseSpeed: 8.45,
+    pbKey: 'ncfa-next:pb400',
+    defaultPB: 46.2,
   },
   '800m': {
     id: '800m',
@@ -119,7 +130,7 @@ export const EVENTS: Record<EventId, EventMeta> = {
   },
 };
 
-export const EVENT_IDS: readonly EventId[] = ['100m', '800m', '1500m', '5000m'];
+export const EVENT_IDS: readonly EventId[] = ['100m', '400m', '800m', '1500m', '5000m'];
 
 export function formatRaceTime(sec: number | null, forceMinutes = false): string {
   if (sec == null || !Number.isFinite(sec)) return '--';
@@ -132,7 +143,7 @@ export function formatRaceTime(sec: number | null, forceMinutes = false): string
 }
 
 export type Difficulty = 'walkon' | 'varsity' | 'allamerican';
-export type LightingPreset = 'afternoon' | 'golden' | 'night';
+export type LightingPreset = 'afternoon' | 'golden' | 'overcast' | 'night';
 export type FalseStartRules = 'casual' | 'strict';
 export type QualityTier = 'high' | 'medium' | 'low';
 
@@ -256,12 +267,18 @@ export interface GameSettings {
   venueId: VenueId;
   athleteBuild: AthleteBuild;
   spikeModel: SpikeModelId;
+  hairStyle?: string;
+  apparelTop?: 'singlet' | 'crop';
+  apparelBottom?: 'shorts' | 'halftights';
+  bibMode?: 'front' | 'front_rear';
+  allowRareDistress?: boolean;
   athleteName: string;
   schoolId: string;
   lane: number;
   lighting: LightingPreset;
   rules: FalseStartRules;
   difficulty: Difficulty;
+  qualityTier?: QualityTier;
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -269,10 +286,16 @@ export const DEFAULT_SETTINGS: GameSettings = {
   venueId: 'hayward',
   athleteBuild: 'male',
   spikeModel: 'maxfly2',
+  hairStyle: 'Hair_Fade',
+  apparelTop: 'singlet',
+  apparelBottom: 'shorts',
+  bibMode: 'front_rear',
+  allowRareDistress: true,
   athleteName: 'Jordan Carter',
   schoolId: 'hawthorne',
   lane: 4,
   lighting: 'afternoon',
   rules: 'casual',
   difficulty: 'varsity',
+  qualityTier: 'high',
 };

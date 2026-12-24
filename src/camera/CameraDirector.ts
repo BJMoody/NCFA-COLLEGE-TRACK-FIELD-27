@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { laneCenterZ } from '../game/data';
 import { RacePhase } from '../sim/RaceStateMachine';
 
-export type CameraMode = 'broadcast' | 'chase';
+export type CameraMode = 'broadcast' | 'chase' | 'tactical';
 
 export interface CameraInputs {
   phase: RacePhase;
@@ -24,6 +24,9 @@ export interface CameraInputs {
   winnerLane: number;
   introLane: number;
   distanceRemaining?: number;
+  /** True when player opened the 3D Athlete & Gear studio drawer on Title */
+  gearPreview?: boolean;
+  gearYawOffset?: number;
 }
 
 export class CameraDirector {
@@ -37,7 +40,7 @@ export class CameraDirector {
   constructor(private readonly camera: THREE.PerspectiveCamera) {}
 
   toggleMode(): CameraMode {
-    this.mode = this.mode === 'broadcast' ? 'chase' : 'broadcast';
+    this.mode = this.mode === 'broadcast' ? 'chase' : this.mode === 'chase' ? 'tactical' : 'broadcast';
     return this.mode;
   }
 
@@ -58,8 +61,8 @@ export class CameraDirector {
       return;
     }
 
-    const posAlpha = 1 - Math.exp(-dt * (inputs.phase === 'RUNNING' ? 7.5 : 4.2));
-    const lookAlpha = 1 - Math.exp(-dt * 9.0);
+    const posAlpha = 1 - Math.exp(-dt * (inputs.phase === 'RUNNING' ? 8.2 : 4.6));
+    const lookAlpha = 1 - Math.exp(-dt * 9.5);
     const fovAlpha = 1 - Math.exp(-dt * 6.0);
 
     this.camera.position.lerp(this.tgtPos, posAlpha);
@@ -76,11 +79,23 @@ export class CameraDirector {
     const t = inp.phaseTime;
     const pZ = laneCenterZ(inp.playerLane);
 
+    // 3D Athlete & Gear Studio Preview inside Title screen
+    if (inp.phase === 'TITLE' && inp.gearPreview) {
+      const px = inp.playerX ?? 0;
+      const pz = inp.playerZ ?? pZ;
+      const yaw = (inp.playerHeading ?? 0) + (inp.gearYawOffset ?? 0);
+      const dist = 3.1;
+      this.tgtPos.set(px + Math.cos(yaw) * dist, 1.32, pz - Math.sin(yaw) * dist);
+      this.tgtLook.set(px, 0.98, pz);
+      this.tgtFov = 36;
+      return;
+    }
+
     if (inp.phase === 'TITLE' || inp.phase === 'INTRO_FLYOVER') {
-      const ang = t * 0.14 + 0.7;
-      this.tgtPos.set(55 + Math.cos(ang) * 160, 45 + Math.sin(ang * 0.7) * 5, -36 + Math.sin(ang) * 160);
-      this.tgtLook.set(55, 2, -25);
-      this.tgtFov = 46;
+      const ang = t * 0.12 + 0.65;
+      this.tgtPos.set(55 + Math.cos(ang) * 142, 38 + Math.sin(ang * 0.7) * 4, -36 + Math.sin(ang) * 142);
+      this.tgtLook.set(55, 2, -22);
+      this.tgtFov = 44;
       return;
     }
 
@@ -92,9 +107,9 @@ export class CameraDirector {
       const fz = -Math.sin(h);
       const rx = -fz;
       const rz = fx;
-      this.tgtPos.set(ix + fx * 3.1 + rx * 1.4, 1.55, iz + fz * 3.1 + rz * 1.4);
-      this.tgtLook.set(ix, 1.25, iz);
-      this.tgtFov = 32;
+      this.tgtPos.set(ix + fx * 3.0 + rx * 1.15, 1.48, iz + fz * 3.0 + rz * 1.15);
+      this.tgtLook.set(ix, 1.24, iz);
+      this.tgtFov = 30;
       return;
     }
 
@@ -106,18 +121,17 @@ export class CameraDirector {
       const fz = -Math.sin(h);
       const rx = -fz;
       const rz = fx;
-      const push = inp.phase === 'SET' ? THREE.MathUtils.clamp(t / 1.5, 0, 1) * 1.8 : 0;
-      const distFwd = inp.isDistance ? 6.8 - push * 0.6 : 7.0 - push;
-      this.tgtPos.set(px + fx * distFwd + rx * 1.1, inp.isDistance ? 1.25 : 0.58, pz + fz * distFwd + rz * 1.1);
-      this.tgtLook.set(px, inp.isDistance ? 1.05 : 0.52, pz);
-      this.tgtFov = 35;
+      const push = inp.phase === 'SET' ? THREE.MathUtils.clamp(t / 1.4, 0, 1) * 1.4 : 0;
+      const distFwd = inp.isDistance ? 5.6 - push * 0.4 : 5.2 - push;
+      this.tgtPos.set(px + fx * distFwd + rx * 1.65, inp.isDistance ? 1.25 : 0.78, pz + fz * distFwd + rz * 1.65);
+      this.tgtLook.set(px - fx * 0.25, inp.isDistance ? 1.02 : 0.56, pz - fz * 0.25);
+      this.tgtFov = 34;
       return;
     }
 
     if (inp.phase === 'PHOTO_FINISH') {
-      // Unobstructed apron-edge camera right at the finish line looking across all 8 lanes
-      this.tgtPos.set(100, 1.25, 12.4);
-      this.tgtLook.set(100, 1.0, 4.2);
+      this.tgtPos.set(100, 1.22, 12.2);
+      this.tgtLook.set(100, 0.98, 4.4);
       this.tgtFov = 19;
       return;
     }
@@ -125,10 +139,10 @@ export class CameraDirector {
     if (inp.phase === 'RESULTS') {
       const wx = inp.winnerX;
       const wz = inp.winnerZ ?? laneCenterZ(inp.winnerLane);
-      const ang = t * 0.35 + 0.4;
-      this.tgtPos.set(wx + Math.cos(ang) * 5.2, 1.75, Math.min(12.2, wz + Math.sin(ang) * 5.2));
-      this.tgtLook.set(wx, 1.15, wz);
-      this.tgtFov = 38;
+      const ang = t * 0.28 + 0.45;
+      this.tgtPos.set(wx + Math.cos(ang) * 5.8, 1.75, Math.min(12.2, wz + Math.sin(ang) * 5.8));
+      this.tgtLook.set(wx, 1.05, wz);
+      this.tgtFov = 35;
       return;
     }
 
@@ -141,24 +155,32 @@ export class CameraDirector {
       const fz = -Math.sin(h);
       const rx = -fz;
       const rz = fx;
-      this.tgtPos.set(px - fx * 5.8 + rx * 0.9, 2.35, pz - fz * 5.8 + rz * 0.9);
-      this.tgtLook.set(px + fx * 6.0, 1.15, pz + fz * 6.0);
-      this.tgtFov = 48;
+      this.tgtPos.set(px - fx * 4.8 + rx * 0.85, 2.05, pz - fz * 4.8 + rz * 0.85);
+      this.tgtLook.set(px + fx * 5.5, 1.12, pz + fz * 5.5);
+      this.tgtFov = 46;
       return;
     }
 
-    // Distance oval broadcast camera: smooth infield tracking camera following the pack around all 400m
+    if (this.mode === 'tactical') {
+      const pkX = inp.packX;
+      const pkZ = inp.packZ ?? 4.9;
+      this.tgtPos.set(pkX - 4, 14.5, pkZ + 22);
+      this.tgtLook.set(pkX + 4, 0.8, pkZ);
+      this.tgtFov = 40;
+      return;
+    }
+
+    // TIGHTENED DISTANCE BROADCAST: athletes dominate the frame (~38-45% height, less empty grass!)
     if (inp.isDistance) {
       const pkX = inp.packX;
       const pkZ = inp.packZ ?? 4.9;
       const rem = inp.distanceRemaining ?? 400;
       if (rem < 80 && pkX > 20) {
-        this.tgtPos.set(100, 3.6, -8.5);
-        this.tgtLook.set(pkX, 1.05, pkZ);
-        this.tgtFov = 34;
+        this.tgtPos.set(100, 2.8, -6.5);
+        this.tgtLook.set(pkX + 2.0, 1.08, pkZ);
+        this.tgtFov = 28;
         return;
       }
-      // Position inside the oval toward center (57.8, -36.5) looking outward across the runners!
       const cx = 57.8;
       const cz = -36.5;
       let dx = cx - pkX;
@@ -166,40 +188,37 @@ export class CameraDirector {
       const dLen = Math.hypot(dx, dz) || 1;
       dx /= dLen;
       dz /= dLen;
-      this.tgtPos.set(pkX + dx * 12.5, 2.35, pkZ + dz * 12.5);
-      this.tgtLook.set(pkX, 1.05, pkZ);
-      this.tgtFov = 42;
+      // Closer 8.4m infield rail tracking + narrower 29° broadcast lens!
+      this.tgtPos.set(pkX + dx * 8.4, 1.72, pkZ + dz * 8.4);
+      this.tgtLook.set(pkX, 1.08, pkZ);
+      this.tgtFov = 29;
       return;
     }
 
-    // Broadcast camera choreography — infield rail side (z < 0) gives completely unobstructed
-    // views of all 8 runners + shadows with the Hayward timber-ribbed grandstand behind them!
+    // TIGHTENED SPRINT BROADCAST: dramatic low rail-cam with athletes large in frame
     const lead = inp.leadX;
     const pack = inp.packX;
-    const shakeX = (Math.sin(t * 7.3) + Math.sin(t * 11.7)) * 0.012;
-    const shakeY = (Math.sin(t * 6.1) + Math.sin(t * 13.3)) * 0.01;
+    const shakeX = (Math.sin(t * 7.3) + Math.sin(t * 11.7)) * 0.008;
+    const shakeY = (Math.sin(t * 6.1) + Math.sin(t * 13.3)) * 0.006;
 
-    if (inp.simTime < 2.0) {
-      this.tgtPos.set(10 + shakeX, 1.65 + shakeY, -7.5);
-      this.tgtLook.set(Math.max(4, pack + 2), 1.05, 4.9);
-      this.tgtFov = 42;
+    if (inp.simTime < 1.8) {
+      this.tgtPos.set(8 + shakeX, 1.48 + shakeY, -5.6);
+      this.tgtLook.set(Math.max(3.5, pack + 1.5), 1.02, 4.9);
+      this.tgtFov = 32;
     } else if (lead < 55) {
-      // Dynamic infield rail cam tracking alongside the leader with full crowd backdrop
-      this.tgtPos.set(lead - 2.5 + shakeX, 1.75 + shakeY, -6.8);
-      this.tgtLook.set(lead + 3.0, 1.05, 4.9);
-      this.tgtFov = 38;
+      this.tgtPos.set(lead - 1.5 + shakeX, 1.52 + shakeY, -5.4);
+      this.tgtLook.set(lead + 2.2, 1.04, 4.9);
+      this.tgtFov = 30;
     } else if (lead < 85) {
-      // Head-on telephoto compression down the home straight
-      const dist = Math.max(12, 170 - pack);
-      const fovDeg = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(6 / dist)), 3, 22);
-      this.tgtPos.set(170, 2.0, 4.9);
-      this.tgtLook.set(pack, 1.1, 4.9);
+      const dist = Math.max(12, 155 - pack);
+      const fovDeg = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(5 / dist)), 3, 20);
+      this.tgtPos.set(155, 1.85, 4.9);
+      this.tgtLook.set(pack, 1.08, 4.9);
       this.tgtFov = fovDeg;
     } else {
-      // High unobstructed finish-line broadcast angle from infield edge
-      this.tgtPos.set(100, 3.8, -8.5);
+      this.tgtPos.set(100, 2.8, -6.5);
       this.tgtLook.set(100, 1.0, 4.9);
-      this.tgtFov = 32;
+      this.tgtFov = 26;
     }
   }
 }

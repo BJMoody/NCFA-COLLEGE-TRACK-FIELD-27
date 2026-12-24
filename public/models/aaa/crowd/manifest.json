@@ -1,18 +1,19 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "2.0",
   "archetypes": 16,
+  "single_material_per_archetype": true,
   "lods": {
     "lod0": {
       "path": "./models/aaa/crowd/spectators_lod0.glb",
-      "total_tris": 13168,
-      "avg_tris": 823,
-      "bytes": 429912
+      "total_tris": 6028,
+      "avg_tris": 377,
+      "bytes": 192732
     },
     "lod1": {
       "path": "./models/aaa/crowd/spectators_lod1.glb",
-      "total_tris": 4938,
-      "avg_tris": 309,
-      "bytes": 226088
+      "total_tris": 2426,
+      "avg_tris": 152,
+      "bytes": 87452
     }
   }
 }
