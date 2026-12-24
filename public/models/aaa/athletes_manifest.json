@@ -41,20 +41,20 @@
         "lod0": {
           "path": "./models/aaa/athlete_male_lod0.glb",
           "body_tris": 26852,
-          "bytes": 8354732,
-          "sha256": "af2ecf34548cb275863d7e4b30e5619c4d0b550e444fe69be32499af78178962"
+          "bytes": 8443088,
+          "sha256": "1bb304c16e7c50f6763ac3c1f5e8d57c2c3cda8de141497a0bd980d6883df447"
         },
         "lod1": {
           "path": "./models/aaa/athlete_male_lod1.glb",
           "body_tris": 14768,
-          "bytes": 7520376,
-          "sha256": "75586818feec015b3ae6ad1b022d64c27e381ac58923c2b186aec778dc249dce"
+          "bytes": 7608596,
+          "sha256": "f37a5db9aa86f190330572d2039c0ab4def5684a633cf0c5ab651c8e82cd7e17"
         },
         "lod2": {
           "path": "./models/aaa/athlete_male_lod2.glb",
           "body_tris": 6980,
-          "bytes": 7260132,
-          "sha256": "10e623e9d0462bdc160cdd3a3d7b1f22fe95a2beb49263dc174783b105adcd50"
+          "bytes": 7348188,
+          "sha256": "8ff80b3ba379938b0980df93b575a466ec7e1b50d5fce4473bed0c3f320a0295"
         }
       }
     },
@@ -66,20 +66,20 @@
         "lod0": {
           "path": "./models/aaa/athlete_female_lod0.glb",
           "body_tris": 26852,
-          "bytes": 8335064,
-          "sha256": "eaee85d471c643289a3c998303aab7c6a08fe10335c50424bb4dceb442a7ccc6"
+          "bytes": 8435384,
+          "sha256": "9bec27f146cbc294206c15e3c5002b0802e89517f41afe5d2129393c1af8a4dc"
         },
         "lod1": {
           "path": "./models/aaa/athlete_female_lod1.glb",
           "body_tris": 14768,
-          "bytes": 7504780,
-          "sha256": "3980a50eac0fe69acb1d463270283842d90a5b899c47723f98faf1e89db5e8d5"
+          "bytes": 7603728,
+          "sha256": "74f116544957abdf691b4a5beccf0c50958aaf28f1b6803eb1a03fef838911d2"
         },
         "lod2": {
           "path": "./models/aaa/athlete_female_lod2.glb",
           "body_tris": 6980,
-          "bytes": 7243656,
-          "sha256": "981b87bd963a8c60f4acd20c4328330a8361fbbe3b77a2adc86a4fb79513e253"
+          "bytes": 7342496,
+          "sha256": "765b27d98e485956f87e6f48f222b81c3496e839ba410c21858a23034caa7e9a"
         }
       }
     }

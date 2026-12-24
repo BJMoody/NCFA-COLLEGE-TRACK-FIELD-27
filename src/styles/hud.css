@@ -53,11 +53,17 @@ html, body {
 .letterbox-bar.top { top: 0; }
 .letterbox-bar.bottom { bottom: 0; }
 .letterbox-active .letterbox-bar { height: 7vh; }
+.letterbox-active .score-bug,
+.letterbox-active .live-ladder {
+  top: calc(7vh + 12px);
+}
 
 .replay-bug {
   position: fixed;
-  top: calc(7vh + 14px);
-  right: 24px;
+  top: calc(7vh + 12px);
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
   padding: 6px 14px;
   background: rgba(179, 19, 43, 0.92);
   color: #fff;
@@ -480,9 +486,9 @@ html, body {
   color: #39e58c;
 }
 .dist-badge.speed {
-  background: rgba(242, 195, 24, 0.18);
+  background: rgba(242, 195, 24, 0.28);
   border-color: #f2c318;
-  color: #f2c318;
+  color: #ffe46b;
 }
 
 /* ---------- Commentary Ticker ---------- */
@@ -1303,8 +1309,7 @@ html, body {
   transition: opacity 180ms ease;
 }
 .v2-nav.dimmed {
-  opacity: 0.22;
-  pointer-events: none;
+  display: none;
 }
 .v2-menu-btn {
   pointer-events: auto;
@@ -1600,7 +1605,10 @@ html, body {
   gap: 6px;
 }
 
-/* Keep bottom-left ticker clear of ?perf=1 badge */
+/* Keep bottom-left ticker clear of ?perf=1 badge and letterbox bars */
 .ticker {
   bottom: 42px;
+}
+.letterbox-active .ticker {
+  bottom: calc(7vh + 12px);
 }

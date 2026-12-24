@@ -119,6 +119,7 @@ export class Game {
   private gearYawOffset = 0.25;
   private gearDragging = false;
   private gearLastX = 0;
+  private snapNextCam = false;
   private readonly postRacePos = new Map<number, { x: number; z: number }>();
 
   // Replay / Photo-finish state (Phase 11 interactive — NO auto-dismiss!)
@@ -444,6 +445,7 @@ export class Game {
           this.replayPlaying = true;
           this.replayFrozen = false;
           this.replaySpeed = 0.25;
+          this.finishTape.setPostsVisible(false);
           const winT = this.race.firstFinishTime!;
           const thirdT = finishedRows[2]?.rawTime ?? winT + 0.25;
           this.replayStartT = Math.max(0, winT - 1.0);
@@ -470,6 +472,7 @@ export class Game {
         exit: () => {
           this.replayActive = false;
           this.replayPlaying = false;
+          this.finishTape.setPostsVisible(true);
           this.hud.setLetterbox(false, false);
           this.screens.showPhotoFinish(null, []);
         },
@@ -485,6 +488,7 @@ export class Game {
           this.hud.setRhythmVisible(false);
           this.hud.setDistanceHudVisible(false);
           this.hud.setLetterbox(false, false);
+          this.hud.hideCommentary();
           this.screens.showResults(rows, this.race.wind, this.race.event.label, this.race.isDistance);
           this.crowd.setExcitement(0.45);
           this.audio.setExcitement(0.45);
@@ -705,6 +709,9 @@ export class Game {
   }
 
   private async handleGearPreviewChange(open: boolean, previewDraft?: GameSettings): Promise<void> {
+    if (this.gearPreviewOpen !== open) {
+      this.snapNextCam = true;
+    }
     this.gearPreviewOpen = open;
     if (!previewDraft) return;
     const buildChanged = previewDraft.athleteBuild !== this.settings.athleteBuild;
@@ -1058,7 +1065,7 @@ export class Game {
       this.race.winnerIndex != null ? this.race.runners[this.race.winnerIndex] : this.race.player;
     const introRunner = this.race.runners[this.introIndex % NUM_LANES];
 
-    this.camDirector.update(frameDt, {
+    const camInputs = {
       phase: this.fsm.current,
       phaseTime: this.fsm.timeInState,
       simTime: this.race.simTime,
@@ -1080,7 +1087,13 @@ export class Game {
       distanceRemaining: this.race.event.distance - this.race.getLeaderX(),
       gearPreview: this.gearPreviewOpen,
       gearYawOffset: this.gearYawOffset,
-    });
+    };
+    if (this.snapNextCam) {
+      this.snapNextCam = false;
+      this.camDirector.snap(camInputs);
+    } else {
+      this.camDirector.update(frameDt, camInputs);
+    }
 
     // Update live HUD
     if (this.fsm.current === 'RUNNING' || this.fsm.current === 'FINISHING') {
@@ -1197,7 +1210,7 @@ export class Game {
       if (!this.perfHudEl) {
         this.perfHudEl = document.createElement('div');
         this.perfHudEl.style.cssText = `
-          position:fixed; bottom:12px; left:12px; z-index:999;
+          position:fixed; bottom:12px; right:12px; z-index:999;
           background:rgba(8,12,18,.88); color:#f2f5f8; padding:6px 10px;
           border-left:3px solid #22c55e; border-radius:3px;
           font:700 11px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;

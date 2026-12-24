@@ -236,10 +236,10 @@ export class ProceduralGait {
       this.setTarget('hips', 0, sway * 0.5, ind * 0.06 - 0.03);
       this.setTarget('spine', (0.025 + breath) * SIGN.spineLean, sway, 0);
       this.setTarget('neck', -0.02 * SIGN.neckLean, 0, Math.sin(inp.time * 0.65 + ind * 4.0) * 0.06);
-      this.setTarget('leftarm', (0.03 + ind * 0.04) * SIGN.shoulderFlex, 0, 0);
-      this.setTarget('rightarm', (0.03 - ind * 0.03) * SIGN.shoulderFlex, 0, 0);
-      this.setTarget('leftforearm', 0.14 * SIGN.elbowFlex, 0, 0);
-      this.setTarget('rightforearm', 0.14 * SIGN.elbowFlex, 0, 0);
+      this.setTarget('leftarm', (-0.18 + ind * 0.04) * SIGN.shoulderFlex, 0, 0);
+      this.setTarget('rightarm', (-0.18 - ind * 0.03) * SIGN.shoulderFlex, 0, 0);
+      this.setTarget('leftforearm', 0.08 * SIGN.elbowFlex, 0, 0);
+      this.setTarget('rightforearm', 0.08 * SIGN.elbowFlex, 0, 0);
       this.desiredHandPose = 'relaxed';
       this.tgtDrop = 0.0;
       return;
@@ -265,19 +265,19 @@ export class ProceduralGait {
       }
 
       // Authentic Starting-Block ON YOUR MARKS (rear knee down, fingers spread behind line!)
-      this.setTarget('spine', 1.34 * 0.55 * SIGN.spineLean, 0, 0);
-      this.setTarget('spine1', 1.34 * 0.35 * SIGN.spineLean, 0, 0);
-      this.setTarget('neck', -0.62 * SIGN.neckLean, 0, 0);
-      this.setTarget('leftupleg', 1.54 * SIGN.hipFlex, 0, 0);
-      this.setTarget('leftleg', 1.88 * SIGN.kneeFlex, 0, 0);
+      this.setTarget('spine', 1.48 * 0.55 * SIGN.spineLean, 0, 0);
+      this.setTarget('spine1', 1.48 * 0.35 * SIGN.spineLean, 0, 0);
+      this.setTarget('neck', -0.66 * SIGN.neckLean, 0, 0);
+      this.setTarget('leftupleg', 1.56 * SIGN.hipFlex, 0, 0);
+      this.setTarget('leftleg', 1.92 * SIGN.kneeFlex, 0, 0);
       this.setTarget('leftfoot', 0.28 * SIGN.anklePlantar, 0, 0);
       this.setTarget('rightupleg', 0.94 * SIGN.hipFlex, 0, 0);
-      this.setTarget('rightleg', 2.18 * SIGN.kneeFlex, 0, 0);
+      this.setTarget('rightleg', 2.22 * SIGN.kneeFlex, 0, 0);
       this.setTarget('rightfoot', 0.38 * SIGN.anklePlantar, 0, 0);
-      this.setTarget('leftarm', 1.44 * SIGN.shoulderFlex, 0, 0);
-      this.setTarget('rightarm', 1.44 * SIGN.shoulderFlex, 0, 0);
+      this.setTarget('leftarm', 1.58 * SIGN.shoulderFlex, 0, 0);
+      this.setTarget('rightarm', 1.58 * SIGN.shoulderFlex, 0, 0);
       this.desiredHandPose = 'blocks';
-      this.tgtDrop = 0.47;
+      this.tgtDrop = 0.56;
       return;
     }
 
@@ -300,19 +300,19 @@ export class ProceduralGait {
       }
 
       // Authentic Starting-Block SET (hips high, rear knee lifted off track, hands planted!)
-      this.setTarget('spine', 1.24 * 0.55 * SIGN.spineLean, 0, 0);
-      this.setTarget('spine1', 1.24 * 0.35 * SIGN.spineLean, 0, 0);
-      this.setTarget('neck', -0.56 * SIGN.neckLean, 0, 0);
-      this.setTarget('leftupleg', 1.34 * SIGN.hipFlex, 0, 0);
-      this.setTarget('leftleg', 1.54 * SIGN.kneeFlex, 0, 0);
+      this.setTarget('spine', 1.36 * 0.55 * SIGN.spineLean, 0, 0);
+      this.setTarget('spine1', 1.36 * 0.35 * SIGN.spineLean, 0, 0);
+      this.setTarget('neck', -0.58 * SIGN.neckLean, 0, 0);
+      this.setTarget('leftupleg', 1.38 * SIGN.hipFlex, 0, 0);
+      this.setTarget('leftleg', 1.58 * SIGN.kneeFlex, 0, 0);
       this.setTarget('leftfoot', 0.24 * SIGN.anklePlantar, 0, 0);
-      this.setTarget('rightupleg', 0.84 * SIGN.hipFlex, 0, 0);
-      this.setTarget('rightleg', 1.02 * SIGN.kneeFlex, 0, 0);
+      this.setTarget('rightupleg', 0.88 * SIGN.hipFlex, 0, 0);
+      this.setTarget('rightleg', 1.06 * SIGN.kneeFlex, 0, 0);
       this.setTarget('rightfoot', 0.30 * SIGN.anklePlantar, 0, 0);
-      this.setTarget('leftarm', 1.28 * SIGN.shoulderFlex, 0, 0);
-      this.setTarget('rightarm', 1.28 * SIGN.shoulderFlex, 0, 0);
+      this.setTarget('leftarm', 1.48 * SIGN.shoulderFlex, 0, 0);
+      this.setTarget('rightarm', 1.48 * SIGN.shoulderFlex, 0, 0);
       this.desiredHandPose = 'blocks';
-      this.tgtDrop = 0.29;
+      this.tgtDrop = 0.38;
       return;
     }
 
@@ -423,10 +423,10 @@ export class ProceduralGait {
       this.setTarget('rightupleg', 0.46 * SIGN.hipFlex, 0, 0);
       this.setTarget('leftleg', 0.42 * SIGN.kneeFlex, 0, 0);
       this.setTarget('rightleg', 0.42 * SIGN.kneeFlex, 0, 0);
-      this.setTarget('leftarm', 0.72 * SIGN.shoulderFlex, 0, 0);
-      this.setTarget('rightarm', 0.72 * SIGN.shoulderFlex, 0, 0);
-      this.setTarget('leftforearm', 0.28 * SIGN.elbowFlex, 0, 0);
-      this.setTarget('rightforearm', 0.28 * SIGN.elbowFlex, 0, 0);
+      this.setTarget('leftarm', 0.50 * SIGN.shoulderFlex, 0.14, 0);
+      this.setTarget('rightarm', 0.50 * SIGN.shoulderFlex, -0.14, 0);
+      this.setTarget('leftforearm', 0.18 * SIGN.elbowFlex, 0, 0);
+      this.setTarget('rightforearm', 0.18 * SIGN.elbowFlex, 0, 0);
       this.desiredHandPose = 'knees';
       this.tgtDrop = reaction === 'distressed_crouch' ? 0.16 : 0.08;
     } else if (reaction === 'hands_on_head') {
@@ -451,14 +451,14 @@ export class ProceduralGait {
     } else if (reaction === 'sit_track') {
       this.setTarget('hips', -0.20, 0, 0);
       this.setTarget('spine', (0.18 + breath) * SIGN.spineLean, 0, 0);
-      this.setTarget('leftupleg', 1.38 * SIGN.hipFlex, 0, 0);
-      this.setTarget('leftleg', 0.85 * SIGN.kneeFlex, 0, 0);
-      this.setTarget('rightupleg', 1.38 * SIGN.hipFlex, 0, 0);
-      this.setTarget('rightleg', 0.85 * SIGN.kneeFlex, 0, 0);
-      this.setTarget('leftarm', 0.55 * SIGN.shoulderFlex, -0.18, 0);
-      this.setTarget('rightarm', 0.55 * SIGN.shoulderFlex, 0.18, 0);
+      this.setTarget('leftupleg', 1.52 * SIGN.hipFlex, 0, 0);
+      this.setTarget('leftleg', 0.52 * SIGN.kneeFlex, 0, 0);
+      this.setTarget('rightupleg', 1.52 * SIGN.hipFlex, 0, 0);
+      this.setTarget('rightleg', 0.52 * SIGN.kneeFlex, 0, 0);
+      this.setTarget('leftarm', 0.48 * SIGN.shoulderFlex, -0.14, 0);
+      this.setTarget('rightarm', 0.48 * SIGN.shoulderFlex, 0.14, 0);
       this.desiredHandPose = 'relaxed';
-      this.tgtDrop = 0.84;
+      this.tgtDrop = 0.60;
     } else if (reaction === 'lie_back') {
       this.setTarget('hips', -1.52, 0, 0);
       this.setTarget('spine', breath * 0.6 * SIGN.spineLean, 0, 0);

@@ -579,15 +579,15 @@ export class AthleteModel {
             name: m.name,
             map: orig.map ?? null,
             normalMap: orig.normalMap ?? null,
-            normalScale: new THREE.Vector2(0.45, 0.45),
+            normalScale: new THREE.Vector2(0.10, 0.10),
             roughnessMap: orig.roughnessMap ?? null,
             color: skinColor,
-            roughness: orig.roughnessMap ? 1.0 : 0.54,
+            roughness: orig.roughnessMap ? 1.0 : 0.56,
             metalness: 0.0,
-            sheen: 0.24,
+            sheen: 0.18,
             sheenColor: new THREE.Color(0x9a4a34),
-            clearcoat: 0.08,
-            clearcoatRoughness: 0.62,
+            clearcoat: 0.05,
+            clearcoatRoughness: 0.68,
           });
         }
         if (name.includes('singlet')) {
@@ -596,12 +596,12 @@ export class AthleteModel {
             color: 0xffffff,
             map: jerseyTex,
             normalMap: orig.normalMap ?? null,
-            normalScale: new THREE.Vector2(0.65, 0.65),
+            normalScale: new THREE.Vector2(0.20, 0.20),
             roughnessMap: orig.roughnessMap ?? null,
-            roughness: orig.roughnessMap ? 1.0 : 0.68,
+            roughness: orig.roughnessMap ? 1.0 : 0.70,
             metalness: 0.0,
-            sheen: 0.26,
-            sheenRoughness: 0.72,
+            sheen: 0.22,
+            sheenRoughness: 0.76,
             sheenColor: new THREE.Color(0xffffff),
             side: THREE.DoubleSide,
           });
@@ -625,12 +625,12 @@ export class AthleteModel {
             name: m.name,
             color: shortsColor,
             normalMap: orig.normalMap ?? null,
-            normalScale: new THREE.Vector2(0.55, 0.55),
+            normalScale: new THREE.Vector2(0.18, 0.18),
             roughnessMap: orig.roughnessMap ?? null,
-            roughness: orig.roughnessMap ? 1.0 : 0.66,
+            roughness: orig.roughnessMap ? 1.0 : 0.68,
             metalness: 0.0,
-            sheen: 0.22,
-            sheenRoughness: 0.74,
+            sheen: 0.18,
+            sheenRoughness: 0.76,
             side: THREE.DoubleSide,
           });
         }
@@ -639,10 +639,10 @@ export class AthleteModel {
             name: m.name,
             color: hairTint,
             normalMap: orig.normalMap ?? null,
-            normalScale: new THREE.Vector2(0.42, 0.42),
+            normalScale: new THREE.Vector2(0.14, 0.14),
             roughnessMap: orig.roughnessMap ?? null,
-            roughness: orig.roughnessMap ? 1.0 : 0.74,
-            metalness: 0.04,
+            roughness: orig.roughnessMap ? 1.0 : 0.78,
+            metalness: 0.03,
           });
           hm.onBeforeCompile = (shader) => {
             shader.uniforms.uTime = this.windUniforms.uTime;
@@ -721,7 +721,7 @@ export class AthleteModel {
     let spread = 0.0;
 
     if (pose === 'relaxed') {
-      curlBase = 0.24; curlMid = 0.28; thumbCurl = 0.14; spread = 0.02;
+      curlBase = 0.48; curlMid = 0.56; thumbCurl = 0.30; spread = 0.0;
     } else if (pose === 'sprint') {
       curlBase = 0.48; curlMid = 0.56; thumbCurl = 0.32; spread = -0.02;
     } else if (pose === 'distance') {

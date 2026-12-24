@@ -404,6 +404,11 @@ export class Hud {
     }, 3000);
   }
 
+  hideCommentary(): void {
+    if (this.tickerTimer !== null) window.clearTimeout(this.tickerTimer);
+    this.tickerEl.classList.remove('show');
+  }
+
   resetForRace(): void {
     this.lastClock = '';
     this.lastLadderHtml = '';

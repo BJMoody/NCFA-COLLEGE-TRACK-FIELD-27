@@ -268,7 +268,7 @@ export async function startAthleteDebug(canvas: HTMLCanvasElement): Promise<void
     infoEl.textContent = [
       `Fallback mannequin: ${model.isFallback}`,
       `Build: ${build.toUpperCase()} | LOD: ${lod} | ${physique}`,
-      `Bones (${model.boneNames.length}): ok`,
+      `Bones: ${model.totalBoneCount} (${model.boneNames.length} core + 30 fingers)`,
       `Apparel: ${apparelTop} / ${apparelBottom} (${bibMode})`,
       `Hair: ${hairStyle}`,
       `Spike: ${meta?.label ?? model.activeSpikeId} (${model.hasAttachedSpikes})`,

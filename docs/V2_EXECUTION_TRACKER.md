@@ -1,25 +1,30 @@
 # NCFA College Track & Field 27 — V2 Execution Tracker
 
-| Phase | Scope | Status | Notes |
+**Branch:** `art/v2-corrective-rebuild` (`main` untouched)
+**Status:** **V2 + V2.1 Corrective Rebuild Complete & Verified Live**
+
+| Phase | Scope | Status | Verification |
 |---|---|---|---|
-| 0 | Audit & preserve repo, create `art/v2-corrective-rebuild` & V2 docs | DONE | Branch from `481c58b`; `main` untouched |
-| 1 | Study real-world reference pack & build provenance manifest | DONE | Inspected defect shots, 1500m QA sequence, NCAA/World Athletics/EA refs |
-| 2 | Rebuild athlete system (58-bone rig, 30 finger bones, morphs, builds) | IN PROGRESS | `build_athletes_v2.py` |
-| 3 | Hair (10 hairstyles), realistic UV faces, eyes & expressions | IN PROGRESS | `build_athletes_v2.py` + `AthleteModel.ts` |
-| 4 | Reference-driven biomechanics (100/400/800/1500/5000m, blocks, hands) | PENDING | `ProceduralGait.ts` |
-| 5 | Clip-free separate apparel meshes, crop/halftights, separate bibs | PENDING | `build_athletes_v2.py` + `JerseyTextures.ts` |
-| 6 | Track spikes verification & pedal contact alignment | PENDING | Reuse verified 10 3D spike GLBs + block contact IK |
-| 7 | Lighting & rendering (`afternoon`, `golden`, `overcast`, `night`, skin) | PENDING | `Lighting.ts`, `Renderer.ts` |
-| 8 | Stadium fallback cleanup, foliage trees, crowd optimization | PENDING | `build_crowd.py`, `Crowd.ts`, `Track.ts`, `Stadium.ts` |
-| 9 | Non-blocking announcer, `/api/tts` timeout, intro skip | PENDING | `Announcer.ts`, `Game.ts` |
-| 10 | Race state machine, input guard & strict-DQ integrity | PENDING | `Race.ts`, `Game.ts` |
-| 11 | Interactive photo finish + slit-scan line-scan timing strip | PENDING | `Game.ts`, `Screens.ts` |
-| 12 | Decluttered Home Screen, Play Now flow & 3D Athlete & Gear studio | PENDING | `Screens.ts`, `hud.css` |
-| 13 | Tightened broadcast cameras & 3 live camera modes | PENDING | `CameraDirector.ts` |
-| 14 | 60 FPS performance engineering & accurate telemetry | PENDING | `Crowd.ts`, `Renderer.ts`, `Stadium.ts` |
-| 15 | Expanded `?debug=athlete` inspector (skeleton, cams, poses, hands) | PENDING | `AthleteDebug.ts` |
-| 16 | Automated `simtest` expansion & multi-res browser QA | PENDING | `scripts/simtest.ts` + browser subagents |
-| 17 | Final build, launch `http://127.0.0.1:5173/`, report | PENDING | Keep dev server alive |
-| 18 | Dynamic post-race athlete behaviour & navigation zones | PENDING | `PostRaceBehaviour.ts` |
-| 19 | Live 1500m gait fix, 60 Hz clock fidelity, broadcast framing | PENDING | `Loop.ts`, `ProceduralGait.ts`, `CameraDirector.ts` |
-| 20 | Event-specific stamina, fatigue & bounded start readiness | PENDING | `DistancePhysics.ts`, `SprintPhysics.ts` |
+| **0** | Audit, Git checkpoint & docs scaffolding | DONE | Committed `278eec9` |
+| **1** | Real-world reference study & manifest | DONE | `docs/V2_REFERENCE_MANIFEST.json` |
+| **2** | 58-bone rig, 5-finger hands, morph targets | DONE | `?debug=athlete` (`58` bones, `Fallback: false`) |
+| **3** | 10 hairstyles, eyes, irises, slim brows, smooth skin | DONE | Blender renders + `?debug=athlete` close-up |
+| **4** | Event-calibrated running biomechanics (`100m`–`5000m`) | DONE | `ProceduralGait.ts` + live 1500m (`21.8 km/h`) |
+| **5** | Clip-free apparel (`Singlet`, `Crop`, `Shorts`, `HalfTights`, bibs) | DONE* | Zero spikes; `Shorts`/`Crop` clean (`HalfTights` minor extreme-bend note) |
+| **6** | 10 distinct 3D track spike models | DONE | Attached to foot bones across LODs |
+| **7** | PBR materials & 4 lighting presets incl. `Overcast` | DONE | Rebalanced skin exposure + `normalScale` |
+| **8** | Crowd LODs, organic trees, stadium cleanup, water station | DONE | `2.7M -> 1.05M` tris, `21 -> 44–49 FPS` |
+| **9** | Non-blocking announcer (`1800ms` timeout, monotonic intros) | DONE | Intros advance/skip independently of TTS |
+| **10** | Strict race state machine, input guard & honest DQ/DNF | DONE | `simtest` PASS + live `— / DNF` screenshot |
+| **11** | Interactive Photo Finish + slit-scan canvas strip | DONE | Persists `>4.2s`, Play/Pause/Scrub, posts hidden |
+| **12** | Decluttered 4-button Home Screen + 3D `ATHLETE & GEAR` | DONE | Clean `1280×800` & `1440×900`, zero clipping |
+| **13** | Tighter broadcast cameras + 3 modes + `gearPreview` | DONE | Live 1500m framing verified |
+| **14** | Performance engineering (`60 Hz` loop, LODs, quality tiers) | DONE | `44–49 FPS`, `1.018×` real-time clock |
+| **15** | Expanded `?debug=athlete` inspector | DONE | 10 hairs, apparel, 11 reactions, cams, skeleton toggle |
+| **16** | Full browser QA (`100m` + `1500m`, `1280×800` & `1440×900`) | DONE | 0 console errors, 0 static 404s |
+| **17** | Final build, simtest, live Vite server & report | DONE | `http://127.0.0.1:5173/` running |
+| **18** | Independent per-athlete post-race recovery & reactions | DONE | `PostRaceBehaviour.ts` + 11 poses + `simtest` PASS |
+| **19** | Live 1500m gait, dust clamp & real-time clock fix | DONE | `1.018×` clock, `44–49 FPS`, energetic stride |
+| **20** | Event-specific stamina, fatigue & bounded readiness | DONE | `97–99%` stamina after 12s, `simtest` PASS |
+
+*\*See `docs/V2_TEST_RESULTS.md` Section 4 for honest remaining limitations.*

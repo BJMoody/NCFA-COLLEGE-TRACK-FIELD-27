@@ -17,6 +17,7 @@ interface TapeHalf {
 export class FinishTape {
   readonly group = new THREE.Group();
   private intactMesh: THREE.Mesh;
+  private posts: THREE.Mesh[] = [];
   private halves: TapeHalf[] = [];
   private snapped = false;
   private elapsed = 0;
@@ -30,6 +31,7 @@ export class FinishTape {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.38, 10), postMat);
       post.position.set(100.0, 0.69, z);
       post.castShadow = true;
+      this.posts.push(post);
       this.group.add(post);
     }
 
@@ -44,6 +46,10 @@ export class FinishTape {
     this.intactMesh.position.set(100.0, 1.12, TRACK_WIDTH / 2);
     this.intactMesh.castShadow = true;
     this.group.add(this.intactMesh);
+  }
+
+  setPostsVisible(visible: boolean): void {
+    for (const p of this.posts) p.visible = visible;
   }
 
   reset(): void {

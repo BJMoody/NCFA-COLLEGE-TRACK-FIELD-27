@@ -348,7 +348,7 @@ def extract_shell(
         mod.thickness = thickness
         mod.offset = 1.0
         mod.use_rim = True
-        mod.use_even_offset = True
+        mod.use_even_offset = False
         bpy.ops.object.select_all(action="DESELECT")
         obj.select_set(True)
         bpy.context.view_layer.objects.active = obj
@@ -436,11 +436,11 @@ def make_curved_patch(name, width, height, center, curve_r, front_sign, mat, rot
 def build_eyebrows(eye_l, eye_r, mat_hair, s_scale):
     brows = []
     for side_tag, ec, sx in [("L", eye_l, 1.0), ("R", eye_r, -1.0)]:
-        bpy.ops.mesh.primitive_cube_add(size=1, location=(ec.x + sx * 0.002, ec.y - 0.022 * s_scale, ec.z + 0.022 * s_scale))
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(ec.x + sx * 0.002, ec.y - 0.020 * s_scale, ec.z + 0.020 * s_scale))
         b = bpy.context.active_object
         b.name = f"Eyebrow_{side_tag}"
-        b.scale = (0.048 * s_scale, 0.014 * s_scale, 0.0085 * s_scale)
-        b.rotation_euler = (0.12, -sx * 0.10, sx * 0.06)
+        b.scale = (0.042 * s_scale, 0.009 * s_scale, 0.0055 * s_scale)
+        b.rotation_euler = (0.10, -sx * 0.08, sx * 0.05)
         bpy.ops.object.transform_apply(rotation=True, scale=True)
         sub = b.modifiers.new("Smooth", "SUBSURF")
         sub.levels = 1
@@ -631,7 +631,7 @@ def build_athlete(gender, target_path, tex_paths):
         body_obj, "SingletMesh", lambda x, y, z, n: is_top_core(x, y, z, n, waist_z - 0.015), mat_singlet,
         thickness=0.0012, smooth_iters=18, interior_smooth_iters=0,
         drape_top_z=jersey_top_z, drape_bottom_z=waist_z - 0.015,
-        drape_top_offset=0.0135, drape_bottom_offset=0.019,
+        drape_top_offset=0.0155, drape_bottom_offset=0.0205,
         flatten_bottom_z=waist_z - 0.015,
     )
     assign_planar_shirt_uvs(singlet_obj, waist_z - 0.015, jersey_top_z)
@@ -640,7 +640,7 @@ def build_athlete(gender, target_path, tex_paths):
         body_obj, "CropTopMesh", lambda x, y, z, n: is_top_core(x, y, z, n, crop_bot_z), mat_singlet,
         thickness=0.0012, smooth_iters=18, interior_smooth_iters=0,
         drape_top_z=jersey_top_z, drape_bottom_z=crop_bot_z,
-        drape_top_offset=0.0135, drape_bottom_offset=0.0155,
+        drape_top_offset=0.0165, drape_bottom_offset=0.0185,
         flatten_bottom_z=crop_bot_z,
     )
     assign_planar_shirt_uvs(crop_obj, crop_bot_z, jersey_top_z)
@@ -648,7 +648,7 @@ def build_athlete(gender, target_path, tex_paths):
     shorts_obj = extract_shell(
         body_obj, "ShortsMesh", lambda x, y, z, _n: shorts_bot_z <= z <= waist_z + 0.025 and abs(x) < 0.25 * s_scale, mat_shorts,
         thickness=0.0012, smooth_iters=18, interior_smooth_iters=0,
-        drape_top_offset=0.012, drape_bottom_offset=0.013,
+        drape_top_offset=0.014, drape_bottom_offset=0.015,
         flatten_bottom_z=shorts_bot_z, flatten_top_z=waist_z + 0.025,
     )
     ensure_cylindrical_uvs(shorts_obj, "Z")
@@ -656,7 +656,7 @@ def build_athlete(gender, target_path, tex_paths):
     tights_obj = extract_shell(
         body_obj, "HalfTightsMesh", lambda x, y, z, _n: tights_bot_z <= z <= waist_z + 0.025 and abs(x) < 0.25 * s_scale, mat_shorts,
         thickness=0.0012, smooth_iters=18, interior_smooth_iters=0,
-        drape_top_offset=0.0105, drape_bottom_offset=0.0105,
+        drape_top_offset=0.0145, drape_bottom_offset=0.0155,
         flatten_bottom_z=tights_bot_z, flatten_top_z=waist_z + 0.025,
     )
     ensure_cylindrical_uvs(tights_obj, "Z")
@@ -686,17 +686,19 @@ def build_athlete(gender, target_path, tex_paths):
                 d2 = dx * dx + dz * dz
                 if d2 < 1.0:
                     fall = 1.0 - math.sqrt(d2)
-                    v.co.z += (0.0062 if v.co.z >= ec.z else -0.0052) * s_scale * fall
+                    v.co.z += (0.0068 if v.co.z >= ec.z else -0.0058) * s_scale * fall
     for eo in eye_objs:
         for v in eo.data.vertices:
-            v.co.y -= 0.0012 * s_scale
+            v.co.y -= 0.0038 * s_scale
         eo.data.update()
     body_obj.data.update()
 
-    # --- 10 Scalp-Conforming Hairstyles (ZERO bald crown patches!) ---
+    # --- 10 Scalp-Conforming Hairstyles (ZERO bald crown patches, natural temple/sideburn line!) ---
     def is_hair(x, y, z, _n):
         ax = abs(x)
-        if z > eye_z + 0.028 * s_scale and (z > eye_z + 0.042 * s_scale or y > eye_y + 0.040 * s_scale):
+        if z > eye_z + 0.024 * s_scale and (z > eye_z + 0.036 * s_scale or y > eye_y + 0.030 * s_scale):
+            return True
+        if z > eye_z + 0.016 * s_scale and y > eye_y + 0.032 * s_scale and ax > 0.062 * s_scale:
             return True
         if z > neck_z + 0.088 * s_scale and y > eye_y + 0.082 * s_scale and ax < 0.076 * s_scale:
             return True
@@ -757,17 +759,18 @@ def build_athlete(gender, target_path, tex_paths):
     crop_parts.append(co_top)
     hair_short_crop = join_objs(crop_parts, "Hair_ShortCrop", mat_hair)
 
-    # 4. Hair_Curly
+    # 4. Hair_Curly (raised & widened curl clusters so curls read clearly from front & 3/4!)
     curl_parts = [make_cap("Hair_CurlyBase", thick=0.0052, off=0.0042)]
     for ox, oy, oz, rad in [
-        (0.0, -0.048, 0.006, 0.036), (0.036, -0.042, 0.0, 0.032), (-0.036, -0.042, 0.0, 0.032),
-        (0.0, -0.010, 0.012, 0.040), (0.042, -0.010, 0.002, 0.034), (-0.042, -0.010, 0.002, 0.034),
-        (0.0, 0.026, 0.006, 0.038), (0.038, 0.024, -0.004, 0.032), (-0.038, 0.024, -0.004, 0.032),
-        (0.020, -0.070, -0.004, 0.028), (-0.020, -0.070, -0.004, 0.028),
+        (0.0, -0.056, 0.014, 0.042), (0.044, -0.046, 0.008, 0.038), (-0.044, -0.046, 0.008, 0.038),
+        (0.0, -0.012, 0.022, 0.046), (0.052, -0.010, 0.010, 0.040), (-0.052, -0.010, 0.010, 0.040),
+        (0.0, 0.030, 0.014, 0.044), (0.048, 0.028, 0.004, 0.038), (-0.048, 0.028, 0.004, 0.038),
+        (0.026, -0.076, 0.002, 0.032), (-0.026, -0.076, 0.002, 0.032),
+        (0.072, -0.026, -0.008, 0.032), (-0.072, -0.026, -0.008, 0.032),
     ]:
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=8, radius=rad * s_scale, location=(head_p.x + ox * s_scale, head_p.y + (oy + 0.006) * s_scale, crown_z - 0.018 * s_scale + oz * s_scale))
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=10, radius=rad * s_scale, location=(head_p.x + ox * s_scale, head_p.y + (oy + 0.004) * s_scale, crown_z - 0.006 * s_scale + oz * s_scale))
         sp = bpy.context.active_object
-        sp.scale = (1.05, 1.0, 0.85)
+        sp.scale = (1.06, 1.02, 0.90)
         bpy.ops.object.transform_apply(scale=True)
         curl_parts.append(sp)
     hair_curly = join_objs(curl_parts, "Hair_Curly", mat_hair)
@@ -1062,16 +1065,54 @@ def build_athlete(gender, target_path, tex_paths):
             vg_h = ho.vertex_groups.get("Head") or ho.vertex_groups.new(name="Head")
             vg_h.add(list(range(len(ho.data.vertices))), 1.0, "REPLACE")
 
-    # Separate clean weights for Apparel (torso/pelvis/legs only — ZERO finger bleed!)
-    top_filter = lambda nm: nm in ("Hips", "Spine", "Spine1", "Spine2", "LeftShoulder", "RightShoulder", "LeftArm", "RightArm")
-    bot_filter = lambda nm: nm in ("Hips", "Spine", "LeftUpLeg", "RightUpLeg")
-    weight_mesh_to_bones(singlet_obj, top_filter, 4, 0.0022)
-    weight_mesh_to_bones(crop_obj, top_filter, 4, 0.0022)
-    weight_mesh_to_bones(shorts_obj, bot_filter, 4, 0.0022)
-    weight_mesh_to_bones(tights_obj, bot_filter, 4, 0.0022)
-    weight_mesh_to_bones(front_bib, lambda nm: nm in ("Spine", "Spine1", "Spine2"), 3, 0.0025)
-    weight_mesh_to_bones(rear_bib, lambda nm: nm in ("Spine", "Spine1", "Spine2"), 3, 0.0025)
-    weight_mesh_to_bones(hip_num, lambda nm: nm in ("Hips", "LeftUpLeg"), 2, 0.0022)
+    # Exact nearest-vertex KDTree skin-weight transfer from AthleteBody so garments deform 1:1 with skin!
+    kd = mathutils.kdtree.KDTree(len(body_obj.data.vertices))
+    for v in body_obj.data.vertices:
+        kd.insert(v.co, v.index)
+    kd.balance()
+    body_vg_names = {vg.index: vg.name for vg in body_obj.vertex_groups}
+
+    def copy_weights_from_body(target_obj, allowed_set):
+        for bname in allowed_set:
+            if not target_obj.vertex_groups.get(bname):
+                target_obj.vertex_groups.new(name=bname)
+        for v in target_obj.data.vertices:
+            _, idx, _ = kd.find(v.co)
+            src_v = body_obj.data.vertices[idx]
+            weights = {}
+            for g in src_v.groups:
+                gn = body_vg_names.get(g.group)
+                if gn in allowed_set and g.weight > 1e-4:
+                    weights[gn] = g.weight
+            if not weights:
+                # Fallback to nearest allowed bone
+                best_b, best_d = None, 1e9
+                for bname in allowed_set:
+                    bn = arm_obj.data.bones.get(bname)
+                    if not bn:
+                        continue
+                    d = pt_seg_dist(v.co, bn.head_local, bn.tail_local)
+                    if d < best_d:
+                        best_d = d
+                        best_b = bname
+                if best_b:
+                    weights[best_b] = 1.0
+            tot = sum(weights.values())
+            for gn, w in weights.items():
+                target_obj.vertex_groups[gn].add([v.index], w / tot, "REPLACE")
+
+    # Separate clean weights for Apparel (100% locked to AthleteBody skin weights, ZERO arm/finger bleed!)
+    top_set = {"Hips", "Spine", "Spine1", "Spine2", "LeftShoulder", "RightShoulder"}
+    bot_set = {"Hips", "Spine", "LeftUpLeg", "RightUpLeg"}
+    bib_set = {"Spine", "Spine1", "Spine2"}
+    hip_set = {"Hips", "LeftUpLeg"}
+    copy_weights_from_body(singlet_obj, top_set)
+    copy_weights_from_body(crop_obj, top_set)
+    copy_weights_from_body(shorts_obj, bot_set)
+    copy_weights_from_body(tights_obj, bot_set)
+    copy_weights_from_body(front_bib, bib_set)
+    copy_weights_from_body(rear_bib, bib_set)
+    copy_weights_from_body(hip_num, hip_set)
 
     if len(acc_sleeve.data.vertices) > 0:
         vg_la = acc_sleeve.vertex_groups.get("LeftArm") or acc_sleeve.vertex_groups.new(name="LeftArm")
